@@ -221,9 +221,9 @@ public sealed class Server {
         if(Protocol=="trojan"){
             return new D{{"protocol","trojan"},{"settings",new {address=address,port=Port,password=Id}},{"streamSettings",stream}};
         }
-        var user=new D{{"id",Id},{"encryption",Q("encryption","none")}};
+        var user=new D{{"address",address},{"port",Port},{"id",Id},{"encryption",Q("encryption","none")}};
         if(Q("flow")!="")user["flow"]=Q("flow");
-        return new D{{"protocol","vless"},{"settings",new {vnext=new[]{new {address=address,port=Port,users=new[]{user}}}}},{"streamSettings",stream}};
+        return new D{{"protocol","vless"},{"settings",user},{"streamSettings",stream}};
     }
 }
  }

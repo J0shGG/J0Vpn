@@ -126,7 +126,7 @@ static class ProbeSafetyTests {
         try{
             int proxy=FreePort(),target=((IPEndPoint)peer.LocalEndpoint).Port;
             using(var core=new Core()){
-                var local=new {protocol="socks",settings=new {servers=new[]{new {address="127.0.0.1",port=target}}}};
+                var local=new {protocol="socks",settings=new {address="127.0.0.1",port=target}};
                 core.Start(Core.Xray,Plans.Xray(local,proxy,password,false));
                 core.WaitPort(proxy);
                 var bad=Build(proxy,password+"-bad");

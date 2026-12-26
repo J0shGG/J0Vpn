@@ -64,9 +64,10 @@ final class ProfileTest {
     private static void outbound() throws Exception {
         Profile v=new Profile(LINK);
         JSONObject out=v.outbound(IP,0);
-        JSONObject first=out.getJSONObject("settings").getJSONArray("vnext").getJSONObject(0);
+        JSONObject first=out.getJSONObject("settings");
+        check(!first.has("vnext")&&!first.has("users"),"Flat VLESS settings required by Xray");
         check(first.getString("address").equals(IP) && first.getInt("port")==443,"Pinned endpoint");
-        check(first.getJSONArray("users").getJSONObject(0).getString("id").equals(UUID),"VLESS identity");
+        check(first.getString("id").equals(UUID),"VLESS identity");
         JSONObject stream=out.getJSONObject("streamSettings");
         check(stream.getJSONObject("tlsSettings").getString("serverName").equals(v.host),"SNI preserved");
         check(stream.getJSONObject("wsSettings").getString("path").equals("/a?x=1+2"),"Escaped path");

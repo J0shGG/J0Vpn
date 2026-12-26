@@ -1,4 +1,4 @@
-J0Vpn for Android 0.3.0
+J0Vpn for Android 0.3.1
 This build embeds the unmodified Android binding from XTLS/libXray v26.12.22.
 The library is built with Xray-core v26.12.22. The matching upstream source
 code and build instructions are available at these locations.

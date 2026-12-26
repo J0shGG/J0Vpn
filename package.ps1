@@ -12,6 +12,7 @@ try {
     }
     $app=Get-Item -LiteralPath 'bin\J0Vpn.exe'
     $version=$app.VersionInfo.FileVersion -replace '\.0$',''
+    if($app.LinkType -or ($app.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Invalid Windows executable'}
     if($version -notmatch '^\d+\.\d+\.\d+$' -or $app.VersionInfo.ProductName -ne 'J0Vpn'){throw 'Build J0Vpn first'}
     $apkName="J0Vpn-$version-arm64-v8a.apk"
     $apk=Get-Item -LiteralPath "bin\$apkName"
@@ -24,17 +25,16 @@ try {
     $project=Join-Path $dest 'J0Vpn'
     New-Item -ItemType Directory -Path $project,"$project\bin","$project\src","$project\test","$project\mobile" | Out-Null
     # No directory scans. Keep signing keys, profiles, test outputs and the separately published APK out of the ZIP.
-    $rootFiles=@('build.ps1','package.ps1','verify.ps1','.gitignore','README.md','SECURITY.md','MOBILE.md','TESTING.md','preview.png','phone.png')
+    $rootFiles=@('build.ps1','engines.ps1','THIRD-PARTY.txt','GPL-3.0.txt','package.ps1','verify.ps1','.gitignore','README.md','SECURITY.md','MOBILE.md','TESTING.md','preview.png','phone.png')
     $files=$rootFiles+@(
-        'bin\J0Vpn.exe',
-        'src\App.cs','src\app.ico','src\ApplicationPicker.cs','src\Catalog.cs','src\ConnectionProbe.cs','src\EncryptedLookup.cs',
+        'src\App.cs','src\app.ico','src\ApplicationPicker.cs','src\Catalog.cs','src\ConnectionProbe.cs','src\EngineBundle.cs','src\EncryptedLookup.cs',
         'src\J0Vpn.Profiles.csproj','src\Launch.cs','src\Main.xaml','src\Messages.cs','src\PanelOptions.cs','src\Plans.cs',
         'src\ProfilePanel.cs','src\Shared.cs','src\Startup.cs','src\Windows.cs',
         'test\CatalogTests.cs','test\FragmentTests.cs','test\ImportSafetyTests.cs','test\OptionsTests.cs','test\Portable.cs',
         'test\ProbeSafetyTests.cs','test\Protocols.cs','test\RealityLoopback.cs','test\RouteFailureTests.cs','test\SessionSafetyTests.cs',
         'test\StartupTests.cs','test\Tests.cs','test\UiTests.cs','test\VlessLoopback.cs',
         'test\MobileTest.java','test\NotificationTest.java','test\ProfileTest.java',
-        'test\portable.ps1','test\preview.ps1','test\run.ps1','test\safety.ps1','test\ui.ps1',
+        'test\engines.ps1','test\standalone.ps1','test\portable.ps1','test\preview.ps1','test\run.ps1','test\safety.ps1','test\ui.ps1',
         'mobile\AndroidManifest.xml','mobile\ApkTool.java','mobile\BootReceiver.java','mobile\build.ps1','mobile\CoreEngine.java',
         'mobile\ic_launcher.xml','mobile\ic_stat.xml','mobile\libXray-LICENSE.txt','mobile\MainActivity.java','mobile\NetworkAccess.java',
         'mobile\NOTICE.txt','mobile\NotificationUi.java','mobile\PhoneUi.java','mobile\prepare.mjs','mobile\Profile.java',
@@ -50,7 +50,7 @@ try {
     $zipPath=Join-Path $dest $zipName
     $base='https://github.com/J0shGG/J0Vpn/blob/main'
     $readme=Get-Content -LiteralPath "$project\README.md" -Raw -Encoding UTF8
-    $readme=$readme.Replace("($zipName)","($base/$zipName)").Replace("($apkName)","($base/$apkName)").Replace('(J0Vpn.exe)','(bin/J0Vpn.exe)')
+    $readme=$readme.Replace("($zipName)","($base/$zipName)").Replace("($apkName)","($base/$apkName)").Replace('(J0Vpn.exe)',"($base/J0Vpn.exe)")
     Set-Content -LiteralPath "$project\README.md" -Value $readme.TrimEnd() -Encoding UTF8
     $checks=foreach($name in $files){
         $actual=(Get-FileHash -LiteralPath "$project\$name").Hash
@@ -67,7 +67,7 @@ try {
     foreach($name in $rootFiles){
         Copy-Item -LiteralPath $name -Destination $dest -Force
     }
-    Copy-Item -LiteralPath "$project\bin\J0Vpn.exe" -Destination "$dest\J0Vpn.exe"
+    Copy-Item -LiteralPath $app.FullName -Destination "$dest\J0Vpn.exe"
     Copy-Item -LiteralPath $apk.FullName -Destination "$dest\$apkName"
     $releaseChecks=foreach($name in 'J0Vpn.exe',$apkName,$zipName,'verify.ps1'){
         (Get-FileHash -LiteralPath "$dest\$name" -Algorithm SHA256).Hash+'  '+$name

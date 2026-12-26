@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("J0Vpn")]
 [assembly: AssemblyDescription("VPN and proxy client for Windows")]
 [assembly: AssemblyProduct("J0Vpn")]
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyFileVersion("0.3.1.0")]
 
 namespace J0Vpn {
 class App {
@@ -34,6 +34,7 @@ class App {
                 if(!first){if(!atLogon)MessageBox.Show("J0Vpn уже запущено. / J0Vpn is already running.");return 0;}
                 ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
                 ProxyState.Restore();
+                EngineBundle.Prepare();
                 var app=new Application();
                 var ui=new PanelUI(Store.Load<Preferences>("settings"),atLogon);
                 app.DispatcherUnhandledException+=(o,e)=>{e.Handled=true;ui.Fail(e.Exception);};
@@ -43,7 +44,7 @@ class App {
             }
             return 0;
         }catch(Exception e){
-            if(args.Length==0||args[0]=="--startup")MessageBox.Show("Не удалось запустить J0Vpn. / J0Vpn could not start.\n"+e.GetType().Name,"J0Vpn");
+            if(args.Length==0||args[0]=="--startup")MessageBox.Show("Не удалось запустить J0Vpn. / J0Vpn could not start.\n"+(e is Notice?e.Message+"\n"+((Notice)e).English:e.GetType().Name),"J0Vpn");
             return 1;
         }
     }

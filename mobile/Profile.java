@@ -291,10 +291,9 @@ final class Profile {
             }
             if (protocol.equals("trojan"))
                 return obj("protocol","trojan","settings",obj("address",address,"port",port,"password",secret),"streamSettings",stream);
-            JSONObject user = obj("id",secret,"encryption",q("encryption","none"));
-            if (!q("flow").isEmpty()) user.put("flow",q("flow"));
-            JSONObject node = obj("address",address,"port",port,"users",arr(user));
-            return obj("protocol","vless","settings",obj("vnext",arr(node)),"streamSettings",stream);
+            JSONObject settings = obj("address",address,"port",port,"id",secret,"encryption",q("encryption","none"));
+            if (!q("flow").isEmpty()) settings.put("flow",q("flow"));
+            return obj("protocol","vless","settings",settings,"streamSettings",stream);
         } catch (Exception ignored) { throw invalid(); }
     }
 }

@@ -289,7 +289,7 @@ public final class MainActivity extends Activity {
         ui.line(preferences);
         fragmentRow=setting(tr("Фрагментация TLS","TLS fragmentation"),this::chooseFragment);
         bootRow=ui.add(ui.panel(board),ui.new Setting(tr("Автозапуск VPN","VPN startup"),this::chooseStartup),0);
-        central(board,"J0Vpn  ·  0.3.0",12,0xff999999,false,17);
+        central(board,"J0Vpn  ·  0.3.1",12,0xff999999,false,17);
         ui.install(scroll);update();
     }
     private static void set(TextView target,String value){

@@ -126,7 +126,7 @@ static class Subscription {
         req.Timeout=12000;req.ReadWriteTimeout=12000;req.AllowAutoRedirect=false;
         req.MaximumResponseHeadersLength=32;req.KeepAlive=false;
         req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        req.UserAgent="J0Vpn/0.3.0 (Windows x64)";
+        req.UserAgent="J0Vpn/0.3.1 (Windows x64)";
         try{
             using(var timeout=new Timer(_=>req.Abort(),null,18000,Timeout.Infinite))
             using(var res=(HttpWebResponse)req.GetResponse()){
@@ -167,7 +167,7 @@ public class ProxyState {
     static void Refresh(){InternetSetOption(IntPtr.Zero,39,IntPtr.Zero,0);InternetSetOption(IntPtr.Zero,37,IntPtr.Zero,0);}
     static void Check(RegistryKey k){
         if(k==null || !Object.Equals(k.GetValue("ProxyEnable",0),0) || !String.IsNullOrEmpty(k.GetValue("AutoConfigURL") as string))
-            throw new Notice("Уже включён прокси Windows. Отключите его в Happ или в параметрах Windows перед подключением.");
+            throw new Notice("Уже включён прокси Windows. Отключите его в параметрах Windows перед подключением.");
     }
     public static void Check(){
         using(var k=Registry.CurrentUser.OpenSubKey(Key))Check(k);
@@ -226,14 +226,9 @@ public class ProxyState {
     }
 }
 sealed class Core : IDisposable {
-    // Accept the pinned builds from an adjacent engines directory or the existing Happ install.
-    // Ignore PATH and the caller's working directory. Start() also locks and hashes each binary.
-    static string EnginePath(string name,string fallback){
-        string local=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"engines",name);
-        return File.Exists(local)?local:fallback;
-    }
-    public static readonly string Xray=EnginePath("xray.exe",@"C:\Soft\Happ\core\xray.exe");
-    public static readonly string Box=EnginePath("sing-box.exe",@"C:\Soft\Happ\tun\sing-box.exe");
+    public static readonly string Folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"J0Vpn","engines","0.3.1");
+    public static readonly string Xray=Path.Combine(Folder,"xray.exe");
+    public static readonly string Box=Path.Combine(Folder,"sing-box.exe");
     [DllImport("kernel32.dll")]static extern IntPtr CreateJobObject(IntPtr a,string n);
     [DllImport("kernel32.dll")]static extern bool SetInformationJobObject(IntPtr h,int info,IntPtr data,int n);
     [DllImport("kernel32.dll")]static extern bool AssignProcessToJobObject(IntPtr h,IntPtr proc);
@@ -266,10 +261,10 @@ sealed class Core : IDisposable {
     }
     public static void Verify(string path){
         if(path!=Box && path!=Xray)throw new InvalidOperationException();
-        if(!File.Exists(path))throw new Notice("Не найден "+Path.GetFileName(path)+". Проверьте папку engines или установку Happ.","Missing "+Path.GetFileName(path)+". Check your engines folder or Happ installation.");
+        if(!File.Exists(path))throw new Notice("Не найден "+Path.GetFileName(path)+". Перезапустите J0Vpn.","Missing "+Path.GetFileName(path)+". Restart J0Vpn.");
         using(var sha=SHA256.Create())using(var stream=File.OpenRead(path)){
             var digest=BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","");
-            if(digest!=(path==Box?"74D3BC8BB384DF45842E4BBA1D2E51F9C0E991AB77343B3B6AA4CA959808CCBE":"FEB62FFC2700F73CF72B319E5E4DEC36853BCFA07FB77FBECFC0C8B75525FA80"))
+            if(digest!=(path==Box?"221A7ECB4E3CAA723F77976ED4E085D625F54D776D1425492AEEF4A90CB814D6":"AE822A90C80378365C4656B6606B3F226D36AA7CD4C1255C37FB8F031FCAB3EB"))
                 throw new Notice("Контрольная сумма "+Path.GetFileName(path)+" не совпала. Запуск заблокирован.","Checksum mismatch for "+Path.GetFileName(path)+". Startup blocked.");
         }
     }
@@ -286,7 +281,7 @@ sealed class Core : IDisposable {
     void Launch(string path,string json,bool check){
         if(path!=Box && path!=Xray)throw new InvalidOperationException();
         if(job!=IntPtr.Zero || proc!=null)throw new InvalidOperationException();
-        if(!File.Exists(path))throw new Notice("Не найден "+Path.GetFileName(path)+". Проверьте папку engines или установку Happ.","Missing "+Path.GetFileName(path)+". Check your engines folder or Happ installation.");
+        if(!File.Exists(path))throw new Notice("Не найден "+Path.GetFileName(path)+". Перезапустите J0Vpn.","Missing "+Path.GetFileName(path)+". Restart J0Vpn.");
         var dirs=new Stack<SafeFileHandle>();
         try{
             var parts=new Stack<DirectoryInfo>();

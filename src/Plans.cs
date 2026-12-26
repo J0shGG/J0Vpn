@@ -10,7 +10,7 @@ public static partial class Codec {
     public static T Read<T>(string text) {return new JavaScriptSerializer {MaxJsonLength=8000000}.Deserialize<T>(text);}
 }
 public static class Plans {
-    // Xray 26.10.31 applies this directly on the selected server stream.
+    // Xray 26.12.22 applies this directly on the selected server stream.
     // No additional outbound or direct routing rule is introduced.
     static D FragmentProfile(object outbound) {
         if(!(outbound is D))return null;
@@ -28,14 +28,9 @@ public static class Plans {
         if(protocol=="vless"){
             // Restrict the optional feature to the single-server profiles emitted
             // by Server.Outbound, with the tested TLS/REALITY combinations.
-            if(!copy.TryGetValue("settings",out item) || !(item is D) ||
-                !((D)item).TryGetValue("vnext",out item))return null;
-            var servers=item as System.Collections.IList;
-            if(servers==null || servers.Count!=1 || !(servers[0] is D) ||
-                !((D)servers[0]).TryGetValue("users",out item))return null;
-            var users=item as System.Collections.IList;
-            if(users==null || users.Count!=1 || !(users[0] is D))return null;
-            var user=(D)users[0];
+            if(!copy.TryGetValue("settings",out item) || !(item is D))return null;
+            var user=(D)item;
+            if(!user.ContainsKey("address") || !user.ContainsKey("port") || !user.ContainsKey("id") || user.ContainsKey("vnext"))return null;
             if(!user.TryGetValue("encryption",out item) || !object.Equals(item,"none"))return null;
             if(user.TryGetValue("flow",out item) && (transport!="tcp" || !object.Equals(item,"xtls-rprx-vision")))return null;
         }

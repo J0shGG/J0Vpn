@@ -1,8 +1,8 @@
 # J0Vpn
 
-**0.3.0 · Windows x64 и Android 9+ ARM64 · Русский / English**
+**0.3.1 · Windows x64 и Android 9+ ARM64 · Русский / English**
 
-[Android APK](J0Vpn-0.3.0-arm64-v8a.apk) · [Windows EXE](J0Vpn.exe) · [Исходники и тесты с EXE](J0Vpn-0.3.0.zip) · [SHA-256](SHA256SUMS.txt) · [Безопасность](SECURITY.md)
+[Android APK](J0Vpn-0.3.1-arm64-v8a.apk) · [Windows EXE](J0Vpn.exe) · [Исходники и тесты](J0Vpn-0.3.1.zip) · [SHA-256](SHA256SUMS.txt) · [Безопасность](SECURITY.md)
 
 J0Vpn подключает устройство к серверу из вашей подписки или отдельной ссылки. Можно выбрать все приложения, только нужные программы или исключения. На Windows также есть режимы прокси. Нужен совместимый сервер. Это тестовая версия без системной блокировки трафика при обрыве VPN.
 
@@ -22,8 +22,8 @@ J0Vpn подключает устройство к серверу из ваше�
 
 ## Начало работы в Windows
 
-1. Скачайте архив и распакуйте в свою папку. Проверьте контрольные суммы. Сборка не подписана. Для работы нужны сетевые ядра, перечисленные ниже.
-2. Запустите `J0Vpn.exe` обычным способом. Внутри архива он лежит в папке `bin`. Для VPN Windows отдельно попросит разрешение администратора. Обычным режимам прокси оно не требуется.
+1. Скачайте **J0Vpn.exe** в постоянную папку и сверьте SHA-256. EXE не подписан. Для работы нужны Windows x64, .NET Framework 4.8 и примерно 110 МБ свободного места для ядер. Отдельно устанавливать Happ или скачивать ядра не нужно.
+2. Запустите `J0Vpn.exe` обычным способом. Для VPN Windows отдельно попросит разрешение администратора. Обычным режимам прокси оно не требуется.
 3. Нажмите **Добавить сервер**. Вставьте прямую HTTPS-ссылку на подписку либо ссылки `vless://`, `trojan://`, `ss://`, `hy2://` или `hysteria2://`, по одной в строке. Значение скрыто, пока вы не нажмёте **Показать текст**.
 4. Выберите сервер и режим. **Проверить настройки** сверяет конфигурацию с локальными ядрами без соединения с провайдером.
 5. Перед запуском VPN или системного прокси отключите другой VPN и ранее включённый прокси Windows. Нажмите **Подключить**. Перезапустите выбранные программы, чтобы они открыли новые соединения.
@@ -48,7 +48,7 @@ J0Vpn подключает устройство к серверу из ваше�
 
 Список из подписки и ручные ссылки хранятся вместе. **Обновить** заменяет данные провайдера после успешного импорта. Ручные записи сохраняются. Новая HTTPS-подписка заменяет предыдущую. Если обновление не удалось, можно использовать сохранённые серверы. В разделе **Управление** можно удалить сервер, подписку или все записи.
 
-Поддерживаются текстовые и Base64-подписки до 2 МБ, общий список до 500 серверов и до 100 путей .exe. Нужна прямая HTTPS-ссылка без перенаправлений. Закрытые форматы Happ, произвольные JSON-конфигурации и серверы в локальных подсетях не поддерживаются.
+Поддерживаются текстовые и Base64-подписки до 2 МБ, общий список до 500 серверов и до 100 путей .exe. Нужна прямая HTTPS-ссылка без перенаправлений. Закрытые форматы провайдеров, произвольные JSON-конфигурации и серверы в локальных подсетях не поддерживаются.
 
 ## Настройки сети в Windows
 
@@ -60,23 +60,17 @@ J0Vpn подключает устройство к серверу из ваше�
 
 Доступность зависит от провайдера, сервера и сети. Работа у конкретного оператора связи в России не проверялась.
 
-## Установка компонентов Windows
+## Автономная версия для Windows
 
-Нужны Windows x64, .NET Framework 4.8 и проверенные версии сетевых ядер. Сторонние исполняемые файлы в проект не входят. Приложение ищет точные версии по контрольной сумме SHA-256. Сначала проверяется папка `engines` рядом с приложением, затем установленный Happ. Если локальный файл найден, но сумма другая, запуск блокируется.
-
-| Ядро | Для чего | Резервный путь |
-| --- | --- | --- |
-| [Xray-core 26.10.31](https://github.com/XTLS/Xray-core/releases/tag/v26.10.31) | Все режимы | `C:\Soft\Happ\core\xray.exe` |
-| [sing-box 1.12.12](https://github.com/SagerNet/sing-box/releases/tag/v1.12.12) | Дополнительно для TUN | `C:\Soft\Happ\tun\sing-box.exe` |
-
-В этой сборке проверены конкретные файлы установленного Happ. Одно и то же название версии не гарантирует совпадения байтов. Привязка контрольной суммы фиксирует версию и не заменяет проверку издателя. Версия sing-box устарела. Перед широким распространением нужны обновление зависимостей, повторные проверки и аудит.
+В EXE уже есть [Xray-core 26.12.22](https://github.com/XTLS/Xray-core/releases/tag/v26.12.22) для подключения к серверу и [sing-box 1.14.11](https://github.com/SagerNet/sing-box/releases/tag/v1.14.11) для TUN. При первом запуске J0Vpn распакует их в `%LOCALAPPDATA%\J0Vpn\engines\0.3.1`. К сети за компонентами клиент не обращается. Удалённый файл восстанавливается из EXE при перезапуске. Несовпадение контрольной суммы блокирует запуск. Ссылки на исходники и лицензии есть в [THIRD-PARTY.txt](THIRD-PARTY.txt).
 
 ## Сборка из архива
 
-В Windows PowerShell перейдите в каталог с `build.ps1`. Сборка использует штатный компилятор .NET Framework и не скачивает зависимости.
+В Windows PowerShell 5.1 откройте папку с `build.ps1`. При первой сборке скрипт загрузит официальные архивы Xray и sing-box с GitHub и проверит SHA-256. Для повторной сборки без сети используется кэш `%LOCALAPPDATA%\J0VpnBuild\windows`. Параметр `-EngineCache` позволяет указать папку с уже скачанными `xray.zip` и `sing-box.zip`. Сборка создаёт автономный `bin\J0Vpn.exe`.
 
 ```powershell
 .\build.ps1
+.\test\standalone.ps1
 .\test\run.ps1
 .\test\ui.ps1
 .\test\safety.ps1
@@ -89,4 +83,4 @@ J0Vpn подключает устройство к серверу из ваше�
 
 On Android 9+ ARM64, install the APK, tap **+**, import a server and grant VPN and notification permissions. Use the notification to pause, resume or stop. Pausing allows direct traffic. To reconnect after reboot and first unlock, enable **VPN startup** after connecting manually. Both platforms support optional **TLS fragmentation** on compatible VLESS and Trojan profiles.
 
-Run **J0Vpn.exe** on Windows x64 and select **EN**. The client requires a matching Xray binary and, for TUN, sing-box. Use **Add server** to import a direct HTTPS subscription or one link per line. **Check settings** validates the configuration locally. **Connect** starts your session. Only VPN mode requests elevation. **Test access to github.com** is optional and sends a single HTTPS request through the selected server. This build has no system-wide kill switch. Open **Startup** to enable launch at sign-in, tray mode and optional auto-connect. Closing the window disconnects.
+Run **J0Vpn.exe** on Windows x64 and select **EN**. The standalone EXE includes Xray and sing-box. It extracts and verifies them locally without a network download. Use **Add server** to import a direct HTTPS subscription or one link per line. **Check settings** validates the configuration locally. **Connect** starts your session. Only VPN mode requests elevation. **Test access to github.com** is optional and sends a single HTTPS request through the selected server. This build has no system-wide kill switch. Open **Startup** to enable launch at sign-in, tray mode and optional auto-connect. Closing the window disconnects.

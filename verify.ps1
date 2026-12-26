@@ -65,7 +65,7 @@ function Get-J0VpnLayout {
     if ($Name -ieq 'verify.ps1') { return 'both' }
     if ($Name -ieq 'J0Vpn.exe' -or $Name -imatch '\AJ0Vpn-[0-9]+\.[0-9]+\.[0-9]+(?:\.zip|-arm64-v8a\.apk)\z') { return 'release' }
     if ($Name -iin @(
-        'bin/J0Vpn.exe', '.gitignore', 'build.ps1', 'package.ps1', 'preview.png', 'phone.png',
+        'engines.ps1', 'GPL-3.0.txt', 'THIRD-PARTY.txt', '.gitignore', 'build.ps1', 'package.ps1', 'preview.png', 'phone.png',
         'README.md', 'MOBILE.md', 'SECURITY.md', 'TESTING.md',
         'src/app.ico', 'src/Main.xaml', 'src/J0Vpn.Profiles.csproj',
         'mobile/AndroidManifest.xml', 'mobile/ic_launcher.xml', 'mobile/ic_stat.xml', 'mobile/styles.xml',
@@ -75,7 +75,7 @@ function Get-J0VpnLayout {
         'mobile/NetworkAccess.java', 'mobile/NotificationUi.java', 'mobile/PhoneUi.java', 'mobile/Profile.java',
         'mobile/ProfileVault.java', 'mobile/Settings.java', 'mobile/TunnelConfig.java', 'mobile/VpnController.java',
         'test/MobileTest.java', 'test/NotificationTest.java', 'test/ProfileTest.java',
-        'test/portable.ps1', 'test/preview.ps1', 'test/run.ps1', 'test/safety.ps1', 'test/ui.ps1'
+        'test/engines.ps1', 'test/standalone.ps1', 'test/portable.ps1', 'test/preview.ps1', 'test/run.ps1', 'test/safety.ps1', 'test/ui.ps1'
     )) { return 'project' }
     if ($Name -imatch '\A(src|test)/[a-z][a-z0-9_]*\.cs\z') { return 'project' }
     return 'unknown'
