@@ -6,6 +6,7 @@ using Forms=System.Windows.Forms;
 namespace J0Vpn {
 public partial class PanelUI {
     Forms.NotifyIcon tray;
+    bool exiting;
     internal Func<bool> readStartup=Startup.IsEnabled;
     internal Action<bool> writeStartup=Startup.SetEnabled;
     CheckBox Option(string name){return Get<CheckBox>(name);}
@@ -15,10 +16,10 @@ public partial class PanelUI {
         Option("AutoStart").Content=T("Запускать при входе в Windows","Start at Windows sign-in");
         Option("StartHidden").Content=T("Запускать в трее","Start in the system tray");
         Option("AutoConnect").Content=T("Подключаться к выбранному серверу","Connect to the selected server");
-        Option("TrayMinimize").Content=T("Сворачивать в трей","Minimize to the system tray");
+        Option("TrayMinimize").Content=T("Убирать в трей и по кнопке «−»","Also hide in the tray on minimize");
         Set("LaunchHint","Настройка действует только для этой учётной записи Windows.","Applies only to this Windows account.");
         Set("AutoConnectHint","Автоподключение использует последний выбранный режим. Для VPN потребуется подтвердить запрос Windows.","Auto-connect uses the last selected mode. Windows will ask for approval in VPN mode.");
-        Set("TrayHint","Нажмите значок J0Vpn в трее, чтобы открыть окно. Закрытие окна завершает сеанс.","Click the J0Vpn tray icon to restore the window. Closing the window ends the session.");
+        Set("TrayHint","Крестик скрывает окно. Подключение сохраняется. Чтобы завершить работу, нажмите правой кнопкой на значок J0Vpn в трее и выберите «Выйти».","Closing the window keeps the connection active. To quit, right-click the J0Vpn tray icon and choose Exit.");
         Set("SaveLaunch","Сохранить","Save");Set("CancelLaunch","Отмена","Cancel");
     }
     void LaunchState(){
@@ -72,12 +73,21 @@ public partial class PanelUI {
         Show("LaunchOverlay",false);Get<Grid>("Body").IsEnabled=true;
         B("LaunchOptions").Focus();
     }
+    internal void EndSession(){
+        exiting=true;
+        Stop();
+    }
+    void ExitFromTray(){
+        exiting=true;
+        if(busy)CancelProbe();else W.Close();
+    }
     void MinimizeToTray(){
-        if(tray!=null)return;
+        if(tray!=null||exiting)return;
         HidePassword();
+        if(VisibleLink)ShowLink(false);
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add(T("Открыть","Open"),null,(o,e)=>RestoreFromTray());
-        menu.Items.Add(T("Выйти","Exit"),null,(o,e)=>{RestoreFromTray();W.Close();});
+        menu.Items.Add(T("Выйти","Exit"),null,(o,e)=>ExitFromTray());
         tray=new Forms.NotifyIcon{
             Icon=System.Drawing.Icon.ExtractAssociatedIcon(System.Reflection.Assembly.GetExecutingAssembly().Location),
             Text="J0Vpn · "+L("State").Text,ContextMenuStrip=menu
@@ -94,8 +104,10 @@ public partial class PanelUI {
         tray.Dispose();tray=null;
     }
     void RestoreFromTray(){
-        if(tray==null)return;
-        DisposeTray();W.Show();W.WindowState=WindowState.Normal;W.Activate();
+        if(tray==null||exiting)return;
+        DisposeTray();W.Show();
+        if(W.WindowState==WindowState.Minimized)W.WindowState=WindowState.Normal;
+        W.Activate();
     }
 }
 }

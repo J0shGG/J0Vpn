@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("J0Vpn")]
 [assembly: AssemblyDescription("VPN and proxy client for Windows")]
 [assembly: AssemblyProduct("J0Vpn")]
-[assembly: AssemblyVersion("0.3.1.0")]
-[assembly: AssemblyFileVersion("0.3.1.0")]
+[assembly: AssemblyVersion("0.3.2.0")]
+[assembly: AssemblyFileVersion("0.3.2.0")]
 
 namespace J0Vpn {
 class App {
@@ -38,7 +38,7 @@ class App {
                 var app=new Application();
                 var ui=new PanelUI(Store.Load<Preferences>("settings"),atLogon);
                 app.DispatcherUnhandledException+=(o,e)=>{e.Handled=true;ui.Fail(e.Exception);};
-                app.SessionEnding+=(o,e)=>ui.Stop();
+                app.SessionEnding+=(o,e)=>ui.EndSession();
                 try{app.Run(ui.W);}finally{ui.Stop();}
                 GC.KeepAlive(mutex);
             }
@@ -122,9 +122,10 @@ public partial class PanelUI {
             else HidePassword();
         };
         W.Closing+=(o,e)=>{
-            if(busy){
+            if(!exiting && W.IsVisible){
                 e.Cancel=true;
-                if(trialCancel!=null){closeAfterTrial=true;CancelProbe();}
+                // WPF disallows hiding a window until the close request has been cancelled.
+                W.Dispatcher.BeginInvoke(new Action(()=>{if(!exiting&&W.IsVisible)MinimizeToTray();}));
                 return;
             }
             timer.Stop();Stop();
@@ -160,7 +161,7 @@ public partial class PanelUI {
         if(session!=null)Say(p.Mode==2||p.Mode==3?T("Укажите в приложении HTTP или SOCKS5 на ","Set the HTTP or SOCKS5 proxy in your app to ")+"127.0.0.1:"+p.Port:
             T("Режим активен. Доступ в интернет через сервер не проверен. Автоблокировки при обрыве нет.","Mode active. Internet access through the server is unverified. No kill switch."));
         else Say(servers.Count==0?T("Начните с кнопки «Добавить сервер». Понадобится ссылка от провайдера.","Select Add server to start. You will need a link from your provider."):
-            T("Перед запуском VPN отключите другие VPN и системный прокси. Закрытие окна завершит сеанс.","Turn off other VPNs and system proxies before starting VPN. Closing the window ends the session."));
+            T("Перед запуском VPN отключите другие VPN и системный прокси. Крестик свернёт окно в трей.","Turn off other VPNs and system proxies before starting VPN. Closing the window hides it in the tray."));
     }
     void Refresh(){
         bool active=session!=null,has=servers.Count>0;
@@ -235,6 +236,7 @@ public partial class PanelUI {
     }
     void CloseImport(){Show("Overlay",false);Get<Grid>("Body").IsEnabled=true;X("Input").Clear();Secret.Clear();ShowLink(false);}
     public void Fail(Exception ex){
+        if(exiting)return;
         RestoreFromTray();
         if(Get<Grid>("LaunchOverlay").Visibility==Visibility.Visible)CloseLaunch();
         var notice=ex as Notice;
@@ -255,7 +257,7 @@ public partial class PanelUI {
             bool online=input.StartsWith("https://",StringComparison.OrdinalIgnoreCase);
             var results=await Task.Run(()=>Server.Parse(online?Subscription.Get(input,p.Lookup):input,out skipped));
             AcceptServers(results,online?input:"",update,skipped);
-        }catch(Exception ex){Fail(ex);}finally{busy=false;Get<Grid>("Overlay").IsEnabled=true;Refresh();}
+        }catch(Exception ex){Fail(ex);}finally{Get<Grid>("Overlay").IsEnabled=true;FinishOperation();}
     }
     bool ValidPort(out int port){return int.TryParse(X("Port").Text,out port)&&port>=1024&&port<=65535;}
     async void Toggle(){
@@ -272,7 +274,11 @@ public partial class PanelUI {
             if(!next.Alive&&!next.TunnelHeld)throw new Notice("Сеанс прерван при запуске.","Session stopped during startup.");
             session=next;held=next.TunnelHeld;elapsed.Restart();if(held)elapsed.Stop();Hint();
         }catch(Exception ex){try{next.Dispose();}finally{Fail(ex);}}
-        finally{busy=false;Refresh();}
+        finally{FinishOperation();}
+    }
+    void FinishOperation(){
+        busy=false;
+        if(exiting)W.Close();else Refresh();
     }
     public void Stop(){
         CancelProbe();HidePassword();held=false;

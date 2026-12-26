@@ -14,7 +14,10 @@ try {
     $version=$app.VersionInfo.FileVersion -replace '\.0$',''
     if($app.LinkType -or ($app.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Invalid Windows executable'}
     if($version -notmatch '^\d+\.\d+\.\d+$' -or $app.VersionInfo.ProductName -ne 'J0Vpn'){throw 'Build J0Vpn first'}
-    $apkName="J0Vpn-$version-arm64-v8a.apk"
+    $manifest=[xml](Get-Content -LiteralPath 'mobile\AndroidManifest.xml' -Raw -Encoding UTF8)
+    $android=$manifest.manifest.versionName
+    if($android -notmatch '^\d+\.\d+\.\d+$'){throw 'Invalid Android version'}
+    $apkName="J0Vpn-$android-arm64-v8a.apk"
     $apk=Get-Item -LiteralPath "bin\$apkName"
     if($apk.PSIsContainer -or $apk.LinkType -or ($apk.Attributes -band [IO.FileAttributes]::ReparsePoint)){throw "Unexpected Android package: $apkName"}
     if([string]::IsNullOrWhiteSpace($Destination)){

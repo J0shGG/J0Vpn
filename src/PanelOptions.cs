@@ -15,7 +15,6 @@ public partial class PanelUI {
     bool held;
     System.Net.HttpWebRequest activeProbe;
     CancellationTokenSource trialCancel;
-    bool closeAfterTrial;
     void ProbeLabels(){
         string host=ConnectionProbe.Host(p.ProbeTarget);
         B("Probe").Content=trialCancel==null?T("Проверить доступ к ","Test access to ")+host:T("Отменить тест","Cancel test");
@@ -52,8 +51,7 @@ public partial class PanelUI {
                 }catch(Exception e){if(!cancel.IsCancellationRequested)Fail(e);}
                 finally{
                     if(cancel.IsCancellationRequested)Say(T("Проверка отменена.","Test cancelled."));
-                    trialCancel=null;busy=false;Refresh();
-                    if(closeAfterTrial)W.Close();
+                    trialCancel=null;FinishOperation();
                 }
             }
             return;
@@ -214,7 +212,7 @@ public partial class PanelUI {
                 if(p.Mode==0)Core.Check(Core.Box,Plans.Tunnel(port,testAddress,p.Stack,p.Policy,p.Apps,secret,p.Dns,p.Mtu));
             });
             Say(T("Ядра приняли настройки. Доступность сервера нужно проверить после подключения.","Configuration accepted. Check the server after connecting."));
-        }catch(Exception e){Fail(e);}finally{busy=false;Refresh();}
+        }catch(Exception e){Fail(e);}finally{FinishOperation();}
     }
 }
 }

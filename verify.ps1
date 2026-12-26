@@ -118,7 +118,7 @@ if (!$text) { throw 'В SHA256SUMS.txt нет файлов для проверк
 
 $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $layout = 'both'
-$releaseVersion = $null
+$releaseVersions = @{}
 $number = 0
 $entries = foreach ($line in $text.Split([char]10)) {
     $number++
@@ -140,10 +140,12 @@ $entries = foreach ($line in $text.Split([char]10)) {
         $layout = $kind
     }
     if ($kind -eq 'release' -and $name -imatch '\AJ0Vpn-([0-9]+\.[0-9]+\.[0-9]+)') {
-        if ($releaseVersion -and $releaseVersion -ne $Matches[1]) {
-            throw "SHA256SUMS.txt, строка $number. Указаны файлы разных версий J0Vpn."
+        # Windows and Android can ship independently. Reject mixed versions within each platform.
+        $extension = [IO.Path]::GetExtension($name)
+        if ($releaseVersions[$extension] -and $releaseVersions[$extension] -ne $Matches[1]) {
+            throw "SHA256SUMS.txt, строка $number. Указаны файлы разных версий одной платформы J0Vpn."
         }
-        $releaseVersion = $Matches[1]
+        $releaseVersions[$extension] = $Matches[1]
     }
     [pscustomobject]@{ Name = $name; Expected = $hash; Line = $number }
 }

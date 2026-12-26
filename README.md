@@ -1,8 +1,8 @@
 # J0Vpn
 
-**0.3.1 · Windows x64 и Android 9+ ARM64 · Русский / English**
+**Windows x64 0.3.2 · Android 9+ ARM64 0.3.1 · Русский / English**
 
-[Android APK](J0Vpn-0.3.1-arm64-v8a.apk) · [Windows EXE](J0Vpn.exe) · [Исходники и тесты](J0Vpn-0.3.1.zip) · [SHA-256](SHA256SUMS.txt) · [Безопасность](SECURITY.md)
+[Android APK](J0Vpn-0.3.1-arm64-v8a.apk) · [Windows EXE](J0Vpn.exe) · [Исходники и тесты](J0Vpn-0.3.2.zip) · [SHA-256](SHA256SUMS.txt) · [Безопасность](SECURITY.md)
 
 J0Vpn подключает устройство к серверу из вашей подписки или отдельной ссылки. Можно выбрать все приложения, только нужные программы или исключения. На Windows также есть режимы прокси. Нужен совместимый сервер. Это тестовая версия без системной блокировки трафика при обрыве VPN.
 
@@ -28,7 +28,8 @@ J0Vpn подключает устройство к серверу из ваше�
 4. Выберите сервер и режим. **Проверить настройки** сверяет конфигурацию с локальными ядрами без соединения с провайдером.
 5. Перед запуском VPN или системного прокси отключите другой VPN и ранее включённый прокси Windows. Нажмите **Подключить**. Перезапустите выбранные программы, чтобы они открыли новые соединения.
 6. Статус **Запущено** означает, что локальные компоненты работают. Для проверки конкретного маршрута нажмите **Проверить доступ к github.com**. Один запрос HTTPS пойдёт через сервер без входа в аккаунт. Сайт выбирается в разделе **Сеть**. Без активного подключения тест создаёт временный локальный прокси с паролем и закрывает его по завершении. Кнопка не проверяет все маршруты приложений, DNS и IPv6.
-7. Чтобы остановить соединение, нажмите **Отключить** или закройте окно. Сворачивание сохраняет сеанс.
+7. Крестик **×** или **Alt+F4** скрывает окно в трее. Подключение сохраняется. Щёлкните по значку J0Vpn рядом с часами, чтобы вернуть окно. Если значок скрыт, откройте меню **∧**.
+8. Чтобы остановить соединение, нажмите **Отключить**. Для полного выхода нажмите правой кнопкой на значок J0Vpn в трее и выберите **Выйти**. Поведение кнопки **−** настраивается отдельно в разделе **Запуск**.
 
 ## Как выбрать режим
 
@@ -83,4 +84,4 @@ J0Vpn подключает устройство к серверу из ваше�
 
 On Android 9+ ARM64, install the APK, tap **+**, import a server and grant VPN and notification permissions. Use the notification to pause, resume or stop. Pausing allows direct traffic. To reconnect after reboot and first unlock, enable **VPN startup** after connecting manually. Both platforms support optional **TLS fragmentation** on compatible VLESS and Trojan profiles.
 
-Run **J0Vpn.exe** on Windows x64 and select **EN**. The standalone EXE includes Xray and sing-box. It extracts and verifies them locally without a network download. Use **Add server** to import a direct HTTPS subscription or one link per line. **Check settings** validates the configuration locally. **Connect** starts your session. Only VPN mode requests elevation. **Test access to github.com** is optional and sends a single HTTPS request through the selected server. This build has no system-wide kill switch. Open **Startup** to enable launch at sign-in, tray mode and optional auto-connect. Closing the window disconnects.
+Run **J0Vpn.exe** on Windows x64 and select **EN**. The standalone EXE includes Xray and sing-box. It extracts and verifies them locally without a network download. Use **Add server** to import a direct HTTPS subscription or one link per line. **Check settings** validates the configuration locally. **Connect** starts your session. Only VPN mode requests elevation. **Test access to github.com** is optional and sends a single HTTPS request through the selected server. This build has no system-wide kill switch. Open **Startup** to enable launch at sign-in, tray mode and optional auto-connect. Closing the window hides it in the tray and keeps the connection active. Click the tray icon to reopen the window. Right-click it and select **Exit** to disconnect and quit.

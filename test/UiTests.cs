@@ -201,16 +201,63 @@ static class UiTests {
         }finally{s.Dispose();}
         Console.WriteLine("PASS  Session password visibility, expiry, disconnect and explicit proxy-only probe");
     }
+    static System.Windows.Forms.NotifyIcon Tray(){
+        return (System.Windows.Forms.NotifyIcon)typeof(PanelUI).GetField("tray",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(ui);
+    }
+    static void CloseToTray(){
+        ui.W.Close();
+        ui=new PanelUI(new Preferences{Mode=3,MinimizeToTray=false});
+        bool closed=false;
+        ui.W.Closed+=(o,e)=>closed=true;
+        ui.W.Opacity=0;ui.W.ShowInTaskbar=false;ui.W.ShowActivated=false;
+        ui.W.Show();
+        var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
+        int port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
+        var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        using(var session=new Session()){
+            var x=(Core)typeof(Session).GetField("x",flags).GetValue(session);
+            x.Start(Core.Xray,Plans.Xray(new {protocol="blackhole"},port,"synthetic"));x.WaitPort(port);
+            typeof(Session).GetField("localPort",flags).SetValue(session,port);
+            typeof(PanelUI).GetField("session",flags).SetValue(ui,session);
+            ui.W.Close();
+            Pump(()=>closed||!ui.W.IsVisible);
+            Check(!closed&&Tray()!=null&&Tray().Visible&&x.Alive&&x.OwnsListener(port),"Close must preserve the session and tray");
+            Tray().ContextMenuStrip.Items[0].PerformClick();
+            Check(ui.W.IsVisible&&Tray()==null&&x.Alive,"Open must restore the session");
+            ui.W.Close();Pump(()=>!ui.W.IsVisible);
+            Tray().ContextMenuStrip.Items[1].PerformClick();
+            Pump(()=>closed);
+            Check(Tray()==null&&!x.Alive,"Exit must dispose the tray icon and stop the session");
+        }
+        ui=null;
+        Console.WriteLine("PASS  Close to tray, reopen with live proxy, close again and exit");
+    }
+    static void ExitDuringCheck(){
+        ui=new PanelUI(new Preferences{English=true,Mode=3,Links=new[]{"trojan://synthetic@example.org:443?security=tls"}});
+        ui.W.Opacity=0;ui.W.ShowInTaskbar=false;ui.W.ShowActivated=false;
+        bool closed=false;
+        ui.W.Closed+=(o,e)=>closed=true;
+        ui.W.Show();
+        Click("CheckProfile");
+        ui.W.Close();
+        Pump(()=>!ui.W.IsVisible);
+        Check(Tray()!=null&&Tray().ContextMenuStrip.Items[1].Text=="Exit","Missing Exit during check");
+        Tray().ContextMenuStrip.Items[1].PerformClick();
+        Pump(()=>closed);
+        Check(Tray()==null,"Tray survived deferred exit");
+        ui=null;
+        Console.WriteLine("PASS  Exit from the tray during offline profile validation");
+    }
     [STAThread] public static int Main(){
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         Store.Folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ui-data",Guid.NewGuid().ToString("N"));
         try{
             ui=new PanelUI(new Preferences());
-            Settings();Import();LaunchOptions();AppSelection();Trial();Credentials();
+            Settings();Import();LaunchOptions();AppSelection();Trial();Credentials();CloseToTray();ExitDuringCheck();
             return 0;
         }catch(Exception e){Console.WriteLine("FAIL  "+e);return 1;}
         finally{
-            if(ui!=null)ui.W.Close();
+            if(ui!=null){ui.EndSession();ui.W.Close();}
             string path=Store.FileOf("settings");
             if(File.Exists(path))File.Delete(path);
             if(Directory.Exists(Store.Folder)&&Directory.GetFileSystemEntries(Store.Folder).Length==0)Directory.Delete(Store.Folder,false);

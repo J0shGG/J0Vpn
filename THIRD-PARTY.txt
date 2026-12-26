@@ -1,4 +1,4 @@
-J0Vpn for Windows 0.3.1 includes two separate, unmodified programs.
+J0Vpn for Windows includes two separate, unmodified programs.
 The corresponding source, dependency manifests and build instructions
 are available from the upstream projects at the exact versions below.
 
