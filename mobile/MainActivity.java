@@ -58,6 +58,16 @@ public final class MainActivity extends Activity {
     private static final int[] MTUS={1280,1400,1500};
     // Keep storage and network operations ordered across activity recreation.
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
+    private static final ExecutorService PINGS=Executors.newFixedThreadPool(4);
+    private final java.util.Map<String,Integer> latencies=new java.util.HashMap<>();
+    java.util.function.ToIntFunction<Profile> measureLatency=CoreEngine::probe;
+    private static String target(Profile p){
+        return p.host+"|"+p.port+("hysteria2".equals(p.protocol)?"|icmp":"|tcp");
+    }
+    private String pingLabel(Profile p){
+        Integer ms=latencies.get(target(p));
+        return ms==null?"":ms<0?tr("Нет ответа","No reply"):ms+tr(" мс"," ms");
+    }
     private final Handler main=new Handler(Looper.getMainLooper());
     private PhoneUi ui;
     private Settings config;
@@ -196,6 +206,7 @@ public final class MainActivity extends Activity {
                 main.post(()->{
                     if(!alive())return;
                     boolean changeLanguage=english!=next.english;
+                    if(importing||config.profiles.size()!=next.profiles.size())latencies.clear();
                     config=next;busy=false;english=next.english;
                     feedback=importing?tr("Серверов в списке: ","Servers: ")+config.profiles.size()+
                         tr(". Пропущено: ",". Skipped: ")+skipped:"";
@@ -274,7 +285,7 @@ public final class MainActivity extends Activity {
         preferences=ui.panel(board);
         TextView title=ui.add(preferences,ui.heading(tr("Подключение","Connection")),0);
         title.setPadding(ui.dp(4),0,0,ui.dp(4));
-        server=setting(tr("Сервер","Server"),this::pickServer);
+        server=setting(tr("Сервер и пинг","Server and ping"),this::pickServer);
         LinearLayout tools=ui.add(preferences,ui.box(true),3);
         manage=ui.button(tr("Управление","Manage"),false,this::manageProfiles);
         refresh=ui.button(tr("Обновить","Refresh"),false,this::refreshProfiles);
@@ -289,7 +300,7 @@ public final class MainActivity extends Activity {
         ui.line(preferences);
         fragmentRow=setting(tr("Фрагментация TLS","TLS fragmentation"),this::chooseFragment);
         bootRow=ui.add(ui.panel(board),ui.new Setting(tr("Автозапуск VPN","VPN startup"),this::chooseStartup),0);
-        central(board,"J0Vpn  ·  0.3.1",12,0xff999999,false,17);
+        central(board,"J0Vpn  ·  0.3.3",12,0xff999999,false,17);
         ui.install(scroll);update();
     }
     private static void set(TextView target,String value){
@@ -353,7 +364,8 @@ public final class MainActivity extends Activity {
         display(preferences,config!=null);
         if(config==null)return;
         for(View control:new View[]{server,manage,refresh,rule,applications,dnsRow,mtuRow})ui.enable(control,edit);
-        server.show(has?p.name:tr("Добавить сервер","Add server"));
+        String score=has&&!running()?pingLabel(p):"";
+        server.show(has?p.name+(score.isEmpty()?"":"   ·   "+score):tr("Добавить сервер","Add server"));
         display(manage,has || hasSub());display(refresh,hasSub());
         rule.show(rules()[config.policy]);
         display(applications,config.policy!=0);
@@ -583,6 +595,10 @@ public final class MainActivity extends Activity {
         final ListView list;
         final int policy;
         final EditText search;
+        Button testAll,sort;
+        boolean sorted;
+        int completed;
+        List<java.util.concurrent.Future<?>> jobs;
         Picker(List<Item> items,int ruleIndex){
             policy=ruleIndex;all=items;
             selectedApps=policy==0?null:new HashSet<>(config.apps);
@@ -591,12 +607,19 @@ public final class MainActivity extends Activity {
             search=field(tr("Поиск","Search"),false);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(MATCH,WRAP);
             lp.topMargin=ui.dp(10);sheet.outer.addView(search,1,lp);
+            list=new ListView(MainActivity.this);
             summary=ui.text("",13,GRAY,false);
             summary.setPadding(0,ui.dp(7),0,ui.dp(7));
             summary.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            sheet.outer.addView(summary,2,new LinearLayout.LayoutParams(MATCH,WRAP));
+            if(policy==0){
+                LinearLayout bar=ui.box(true);
+                ui.flex(bar,summary,0);
+                sort=ui.button("",false,()->{sorted=!sorted;filter(search.getText().toString());list.setSelection(0);});
+                sort.setTextSize(13);
+                bar.addView(sort);
+                sheet.outer.addView(bar,2,new LinearLayout.LayoutParams(MATCH,WRAP));
+            }else sheet.outer.addView(summary,2,new LinearLayout.LayoutParams(MATCH,WRAP));
             FrameLayout frame=new FrameLayout(MainActivity.this);
-            list=new ListView(MainActivity.this);
             list.setDividerHeight(0);
             frame.addView(list,new FrameLayout.LayoutParams(MATCH,MATCH));
             empty=ui.text(tr("Ничего не найдено","No matches"),14,GRAY,false);
@@ -612,6 +635,14 @@ public final class MainActivity extends Activity {
                 public void afterTextChanged(Editable text){filter(text.toString());}
             });
             sheet.action(cancel(),false,sheet::close);
+            if(policy==0){
+                TextView hint=ui.text(tr("При прямой проверке серверы увидят ваш IP. Для Hysteria 2 используется ICMP, для остальных — TCP.",
+                    "Direct tests reveal your IP to the servers. Hysteria 2 uses ICMP, others use TCP."),12,GRAY,false);
+                hint.setPadding(0,ui.dp(6),0,0);
+                sheet.outer.addView(hint,4,new LinearLayout.LayoutParams(MATCH,WRAP));
+                testAll=ui.button("",true,this::pingAll);
+                ui.flex(sheet.footer,testAll,8);
+            }
             if(policy!=0)sheet.action(save(),true,()->{
                 for(Item row:all)if(row.index<0 && selectedApps.contains(row.description)){
                     popup(tr("Снимите выбор недоступных приложений.","Deselect unavailable apps first."));return;
@@ -627,22 +658,68 @@ public final class MainActivity extends Activity {
         }
         void open(){
             show(sheet);
-            if(policy==0)list.setSelection(config.selected);
+            if(policy==0){
+                list.setSelection(config.selected);
+                sheet.dialog.setOnDismissListener(d->{
+                    if(current==d)current=null;
+                    stopTests();
+                });
+            }
+        }
+        void stopTests(){
+            if(jobs==null)return;
+            for(java.util.concurrent.Future<?> job:jobs)job.cancel(true);
+            jobs=null;
+        }
+        void pingAll(){
+            if(jobs!=null){stopTests();count();notifyDataSetChanged();return;}
+            if(!editable())return;
+            List<java.util.concurrent.Future<?>> batch=new ArrayList<>();
+            jobs=batch;latencies.clear();completed=0;sorted=false;
+            filter(search.getText().toString());
+            java.util.Map<String,List<Profile>> groups=new java.util.LinkedHashMap<>();
+            for(Profile profile:config.profiles)
+                groups.computeIfAbsent(target(profile),key->new ArrayList<>()).add(profile);
+            for(List<Profile> group:groups.values()){
+                Profile profile=group.get(0);
+                batch.add(PINGS.submit(()->{
+                    if(Thread.currentThread().isInterrupted())return;
+                    int ms=running()?-1:measureLatency.applyAsInt(profile);
+                    main.post(()->{
+                        if(jobs!=batch||!alive()||!sheet.dialog.isShowing())return;
+                        if(!editable()){stopTests();sheet.close();return;}
+                        latencies.put(target(profile),ms);
+                        completed+=group.size();
+                        if(completed==all.size())jobs=null;
+                        count();notifyDataSetChanged();
+                    });
+                }));
+            }
+        }
+        int order(Item row){
+            Integer value=latencies.get(target(config.profiles.get(row.index)));
+            return value==null||value<0?Integer.MAX_VALUE:value;
         }
         void filter(String query){
             query=query.trim().toLowerCase(Locale.ROOT);
             choices.clear();
             for(Item row:all)if(query.isEmpty() || row.label.toLowerCase(Locale.ROOT).contains(query)
                     || row.description.toLowerCase(Locale.ROOT).contains(query))choices.add(row);
+            if(sorted)choices.sort(java.util.Comparator.comparingInt(this::order));
             count();notifyDataSetChanged();
         }
         void count(){
-            summary.setText(policy==0?tr("Серверов: ","Servers: ")+choices.size():
-                    tr("Выбрано: ","Selected: ")+selectedApps.size()+" / 100");
+            if(policy!=0){
+                summary.setText(tr("Выбрано: ","Selected: ")+selectedApps.size()+" / 100");return;
+            }
+            summary.setText(jobs==null?tr("Серверов · ","Servers · ")+choices.size():tr("Проверено ","Checked ")+completed+" / "+all.size());
+            testAll.setText(jobs==null?tr("Пинг всех","Ping all"):tr("Остановить","Stop"));
+            sort.setText(sorted?tr("По порядку","Original order"):tr("По пингу ↑","By ping ↑"));
+            sort.setVisibility(jobs==null&&!latencies.isEmpty()?View.VISIBLE:View.GONE);
         }
         void pick(Item row){
             if(policy==0){
-                sheet.close();
+                stopTests();sheet.close();
                 saveEdit(s->{s.selected=row.index;return 0;},false);
             }else{
                 if(!selectedApps.remove(row.description)){
@@ -678,10 +755,16 @@ public final class MainActivity extends Activity {
             }else row=(LinearLayout)reusable;
             Object[] controls=(Object[])row.getTag();
             ((TextView)controls[0]).setText(item.label);
-            ((TextView)controls[1]).setText(item.description);
+            String info=item.description;
+            if(policy==0){
+                String score=pingLabel(config.profiles.get(item.index));
+                if(!score.isEmpty())info=score+"   ·   "+info;
+                else if(jobs!=null)info="…   ·   "+info;
+            }
+            ((TextView)controls[1]).setText(info);
             boolean checked=policy==0?item.index==config.selected:selectedApps.contains(item.description);
             ((CheckBox)controls[2]).setChecked(checked);
-            row.setContentDescription(item.label+", "+item.description+", "+
+            row.setContentDescription(item.label+", "+info+", "+
                     (checked?tr("Выбрано","Selected"):tr("Не выбрано","Not selected")));
             return row;
         }
@@ -692,7 +775,7 @@ public final class MainActivity extends Activity {
         if(config.profiles.isEmpty()){importSheet();return;}
         List<Item> rows=new ArrayList<>();
         int index=0;
-        for(Profile profile:config.profiles)rows.add(new Item(profile.name,profileInfo(profile),index++));
+        for(Profile profile:config.profiles)rows.add(new Item(profile.name,profileInfo(profile)+"  ·  "+profile.port,index++));
         new Picker(rows,0).open();
     }
     private void pickApplications(){if(editable() && config.policy!=0)openAppList(config.policy);}

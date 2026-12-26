@@ -1,12 +1,21 @@
 # J0Vpn
 
-**Windows x64 0.3.2 · Android 9+ ARM64 0.3.1 · Русский / English**
+**Windows x64 0.3.3 · Android 9+ ARM64 0.3.3 · Русский / English**
 
-[Android APK](J0Vpn-0.3.1-arm64-v8a.apk) · [Windows EXE](J0Vpn.exe) · [Исходники и тесты](J0Vpn-0.3.2.zip) · [SHA-256](SHA256SUMS.txt) · [Безопасность](SECURITY.md)
+[Android APK](J0Vpn-0.3.3-arm64-v8a.apk) · [Windows EXE](J0Vpn.exe) · [Исходники и тесты](J0Vpn-0.3.3.zip) · [SHA-256](SHA256SUMS.txt) · [Безопасность](SECURITY.md)
 
 J0Vpn подключает устройство к серверу из вашей подписки или отдельной ссылки. Можно выбрать все приложения, только нужные программы или исключения. На Windows также есть режимы прокси. Нужен совместимый сервер. Это тестовая версия без системной блокировки трафика при обрыве VPN.
 
 <img src="preview.png" width="69%" alt="Главное окно J0Vpn в Windows"> <img src="phone.png" width="25%" alt="Экран J0Vpn на Android">
+
+## Выбор сервера и пинг
+
+1. Отключите текущий сеанс. В Windows нажмите на строку **Выбрать сервер**, на телефоне откройте **Сервер и пинг**.
+2. Нажмите **Проверить пинг всех** в Windows или **Пинг всех** на Android. Проверка охватывает весь список, даже при поиске. Она отправляет запросы напрямую, поэтому серверы увидят ваш IP. Можно остановить проверку в любой момент.
+3. Нажмите **По пингу ↑** для сортировки. Чем меньше значение в мс, тем меньше задержка. Для Hysteria 2 используется ICMP, для остальных профилей измеряется время установки TCP-соединения. «Нет ответа» может означать, что сервер блокирует проверку. Пинг не проверяет подписку и доступ к сайтам.
+4. На компьютере выделите нужную строку и нажмите **Выбрать**. На телефоне коснитесь строки. Выбор сохраняется. На главном экране нажмите **Подключить**.
+
+![Выбор сервера на тестовых данных](servers.png)
 
 ## Android
 
@@ -81,6 +90,8 @@ J0Vpn подключает устройство к серверу из ваше�
 [Проверки и ограничения](TESTING.md) · [Android](MOBILE.md)
 
 ## English quick start
+
+Disconnect before opening **Choose server** on Windows or **Server and ping** on Android. Use **Ping all servers** or **Ping all** to measure latency directly. This exposes your IP to the servers. Sort by ping, select a server and tap **Connect**.
 
 On Android 9+ ARM64, install the APK, tap **+**, import a server and grant VPN and notification permissions. Use the notification to pause, resume or stop. Pausing allows direct traffic. To reconnect after reboot and first unlock, enable **VPN startup** after connecting manually. Both platforms support optional **TLS fragmentation** on compatible VLESS and Trojan profiles.
 

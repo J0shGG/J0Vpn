@@ -42,14 +42,14 @@ public partial class PanelUI {
         var next=Codec.Read<Preferences>(Codec.Write(p));
         var result=Catalog.Delete(next,servers,subscription,all);
         Store.Save("settings",next);
-        p=next;servers=result;
+        latencies.Clear();p=next;servers=result;
         CloseCatalog();Translate();
     }
     void AcceptServers(List<Server> added,string url,bool refresh,int skipped){
         var next=Codec.Read<Preferences>(Codec.Write(p));
         var result=Catalog.Import(next,servers,added,url,refresh);
         Store.Save("settings",next);
-        p=next;servers=result;CloseImport();Translate();
+        latencies.Clear();p=next;servers=result;CloseImport();Translate();
         Say(T("Серверов в списке — ","Servers in list — ")+result.Count+T(". Пропущено при импорте — ",". Skipped during import — ")+skipped+".");
     }
 }

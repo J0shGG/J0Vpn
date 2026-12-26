@@ -215,6 +215,62 @@ public class NotificationTest {
         }
         fail(text);
     }
+    private static ListView listIn(android.view.View view){
+        if(view instanceof ListView)return (ListView)view;
+        if(view instanceof android.view.ViewGroup){
+            android.view.ViewGroup parent=(android.view.ViewGroup)view;
+            for(int i=0;i<parent.getChildCount();i++){
+                ListView found=listIn(parent.getChildAt(i));
+                if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+    private static Button action(Dialog d,String text){
+        java.util.ArrayList<android.view.View> result=new java.util.ArrayList<>();
+        d.getWindow().getDecorView().findViewsWithText(result,text,android.view.View.FIND_VIEWS_WITH_TEXT);
+        for(android.view.View v:result)if(v instanceof Button&&((Button)v).getText().toString().equals(text))return (Button)v;
+        return null;
+    }
+    @Test public void pingAndSelect() throws Exception {
+        Settings s=new Settings();s.english=true;
+        s.importText("trojan://synthetic@one.example.org:443#First\ntrojan://synthetic@two.example.org:443#Second\ntrojan://synthetic@three.example.org:443#Third");
+        s.save(app);
+        try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=controller.get();
+            waitEditing(a);
+            java.util.concurrent.atomic.AtomicInteger hits=new java.util.concurrent.atomic.AtomicInteger();
+            a.measureLatency=p->{hits.incrementAndGet();return p.name.equals("First")?-1:p.name.equals("Second")?12:65;};
+            press(a,"server","Ping all");
+            Dialog dialog=(Dialog)field(a,"current");
+            for(int i=0;i<150&&action(dialog,"Ping all")==null;i++){
+                Thread.sleep(10);shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertEquals(3,hits.get());
+            assertTrue(action(dialog,"By ping ↑").performClick());
+            ListView list=listIn(dialog.getWindow().getDecorView());
+            assertNotNull(list);
+            assertEquals(3,list.getCount());
+            android.view.View first=list.getAdapter().getView(0,null,list);
+            assertTrue(first.getContentDescription().toString().contains("Second"));
+            assertTrue(first.getContentDescription().toString().contains("12 ms"));
+            assertTrue(list.getAdapter().getView(2,null,list).getContentDescription().toString().contains("No reply"));
+            findInput(dialog.getWindow().getDecorView()).setText("Second");
+            assertEquals(1,list.getCount());
+            list.performItemClick(first,0,0);
+            waitEditing(a);
+            assertEquals(1,Settings.load(app).selected);
+            assertNull(shadowOf(app).getNextStartedService());
+            a.measureLatency=p->{try{Thread.sleep(1500);}catch(InterruptedException ignored){}return 999;};
+            press(a,"server","Ping all");
+            dialog=(Dialog)field(a,"current");
+            assertTrue(action(dialog,"Stop").performClick());
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNotNull(action(dialog,"Ping all"));
+            assertTrue(((java.util.Map<?,?>)field(a,"latencies")).isEmpty());
+            dialog.dismiss();
+        }
+    }
     @Test public void choicesPersist() throws Exception {
         Settings s=new Settings();s.english=true;
         s.importText("trojan://synthetic@node.example.org:443?sni=localhost#Local");

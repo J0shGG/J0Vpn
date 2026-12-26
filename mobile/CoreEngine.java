@@ -101,10 +101,20 @@ final class CoreEngine implements AutoCloseable {
     int latencyMs(){
         VpnService service=activeService;
         if(!started||service==null||address==null)return -1;
-        if(udp)return echo(service);
+        return measure(service,address,port,udp);
+    }
+    static int probe(Profile profile){
+        try{
+            InetAddress ip=NetworkAccess.resolve(profile.host);
+            if(Thread.currentThread().isInterrupted()||activeService!=null)return -1;
+            return measure(null,ip,profile.port,"hysteria2".equals(profile.protocol));
+        }catch(Exception ignored){return -1;}
+    }
+    private static int measure(VpnService service,InetAddress address,int port,boolean udp){
+        if(udp)return echo(service,address);
         // TCP handshake time to the actual numeric server endpoint. No HTTP traffic.
         try(Socket client=new Socket()){
-            if(!service.protect(client))return -1;
+            if(service!=null&&!service.protect(client))return -1;
             long time=SystemClock.elapsedRealtimeNanos();
             client.connect(new InetSocketAddress(address,port),2000);
             return elapsed(time);
@@ -115,13 +125,13 @@ final class CoreEngine implements AutoCloseable {
     }
     // UDP-only servers may have no TCP port. Request a normal unprivileged ping
     // socket. If the device or the server disallows echo, no value is displayed.
-    private int echo(VpnService service){
+    private static int echo(VpnService service,InetAddress address){
         FileDescriptor socket=null;
         try{
             boolean v6=address instanceof Inet6Address;
             socket=Os.socket(v6?OsConstants.AF_INET6:OsConstants.AF_INET,OsConstants.SOCK_DGRAM,
                     v6?OsConstants.IPPROTO_ICMPV6:OsConstants.IPPROTO_ICMP);
-            try(ParcelFileDescriptor dup=ParcelFileDescriptor.dup(socket)){
+            if(service!=null)try(ParcelFileDescriptor dup=ParcelFileDescriptor.dup(socket)){
                 if(!service.protect(dup.getFd()))return -1;
             }
             Os.setsockoptTimeval(socket,OsConstants.SOL_SOCKET,OsConstants.SO_RCVTIMEO,StructTimeval.fromMillis(2000));

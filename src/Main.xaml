@@ -69,7 +69,7 @@
    <Grid Margin="0,0,0,12">
     <StackPanel Orientation="Horizontal">
      <Canvas Width="44" Height="36"><Rectangle Width="35" Height="35" RadiusX="10" RadiusY="10" Fill="#F1F1F1"/><Path Data="M11,10 H23 V20 Q23,26 17,26 Q11,26 11,20" Stroke="#111111" StrokeThickness="4" StrokeLineJoin="Round"/></Canvas>
-     <TextBlock Text="J0Vpn" FontWeight="Bold" FontSize="25"/><TextBlock Text="0.3.2" Foreground="#A1A1A1" FontSize="12" Margin="9,5,0,0"/>
+     <TextBlock Text="J0Vpn" FontWeight="Bold" FontSize="25"/><TextBlock Text="0.3.3" Foreground="#A1A1A1" FontSize="12" Margin="9,5,0,0"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Name="LaunchOptions" Content="Запуск" Margin="0,0,8,0" VerticalAlignment="Center" Background="#282828"/><Button Name="Network" Margin="0,0,10,0" VerticalAlignment="Center" Background="#282828"><StackPanel Orientation="Horizontal"><Path Data="M0,4 H5 M10,4 H16 M0,12 H9 M14,12 H16 M5,4 A2,2 0 1 1 10,4 A2,2 0 1 1 5,4 M9,12 A2,2 0 1 1 14,12 A2,2 0 1 1 9,12" Stroke="#F4F4F4" StrokeThickness="1.3" VerticalAlignment="Center"/><TextBlock Name="NetworkLabel" Margin="9,0,0,0" Text="Сеть"/></StackPanel></Button><Button Name="Lang" Content="EN" ToolTip="English" Margin="0,0,10,0" VerticalAlignment="Center"/><Button Name="Update" Content="Обновить подписку" Margin="0,0,8,0" VerticalAlignment="Center" Background="#282828"/><Button Name="Import" Content="＋  Добавить сервер" VerticalAlignment="Center" Background="#F1F1F1" Foreground="#151515"/></StackPanel>
    </Grid>
@@ -108,7 +108,18 @@
       <StackPanel Margin="0,0,4,0"><StackPanel Name="Settings">
        <Grid><TextBlock Name="Heading" Text="Подключение" FontSize="20" FontWeight="SemiBold"/><Button Name="CheckProfile" Content="Проверить" Padding="10,5" FontSize="12" HorizontalAlignment="Right" ToolTip="Проверить настройки без подключения"/></Grid>
        <Grid Margin="0,12,0,6"><TextBlock Name="ServerLabel" Text="Сервер" Foreground="{StaticResource Hint}" FontSize="13"/><Button Name="Clear" HorizontalAlignment="Right" Content="Удалить профиль" FontSize="12" Background="Transparent" Foreground="#BBBBBB" Padding="3,0"/></Grid>
-       <ComboBox Name="Servers" AutomationProperties.LabeledBy="{Binding ElementName=ServerLabel}"/>
+       <Button Name="Servers" Height="42" AutomationProperties.LabeledBy="{Binding ElementName=ServerLabel}">
+        <Button.Template><ControlTemplate TargetType="Button">
+         <Border Name="Frame" BorderThickness="1" BorderBrush="#414141" Background="#262626" CornerRadius="8" Padding="12,0">
+          <DockPanel>
+           <Path DockPanel.Dock="Right" Data="M0,0 L5,5 10,0" Stroke="#BBBBBB" StrokeThickness="1.5" Margin="12,0,1,0" VerticalAlignment="Center"/>
+           <TextBlock VerticalAlignment="Center" DockPanel.Dock="Right" Text="{TemplateBinding Tag}" Foreground="#CCCCCC" Margin="10,0,0,0" FontSize="13"/>
+           <TextBlock VerticalAlignment="Center" Text="{TemplateBinding Content}" TextTrimming="CharacterEllipsis" FontWeight="Normal"/>
+          </DockPanel>
+         </Border>
+         <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="White"/></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate></Button.Template>
+       </Button>
        <TextBlock Style="{StaticResource Label}" Name="ModeLabel" Text="Режим работы"/>
        <ComboBox Name="Mode" AutomationProperties.LabeledBy="{Binding ElementName=ModeLabel}"/>
        <Grid Margin="0,0,0,0">
@@ -150,6 +161,47 @@
     </Border>
    </Grid>
    <TextBlock Grid.Row="2" Name="Note" Margin="3,10,3,0" TextWrapping="Wrap" FontSize="13" Foreground="#BBBBBB"/>
+  </Grid>
+  <Grid Name="ServerOverlay" Background="#CC0A0A0A" Visibility="Collapsed">
+   <Border VerticalAlignment="Center" Width="560" MaxHeight="540" Background="#1C1C1C" Padding="24,21" CornerRadius="19" BorderBrush="#444444" BorderThickness="1">
+    <Grid KeyboardNavigation.TabNavigation="Cycle">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <StackPanel>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Name="PingAll" FontSize="13" Padding="13,8"/>
+       <TextBlock Name="ServerTitle" FontSize="21" FontWeight="SemiBold"/>
+      </DockPanel>
+      <TextBlock Name="PingPrivacy" TextWrapping="Wrap" Foreground="#BBBBBB" FontSize="13" Margin="0,10,0,12" LineHeight="18"/>
+      <DockPanel>
+       <Button Name="SortPing" DockPanel.Dock="Right" FontSize="13" Padding="12,7" Margin="10,0,0,0"/>
+       <Grid>
+        <TextBox Name="ServerSearch" MaxLength="120" IsUndoEnabled="False"/>
+        <TextBlock Name="SearchHint" IsHitTestVisible="False" Margin="12,0" Foreground="#999999"/>
+       </Grid>
+      </DockPanel>
+     </StackPanel>
+     <Grid Grid.Row="1" Margin="0,14">
+      <ListBox Name="ServerList" Background="#141414" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+       <ListBox.ItemTemplate><DataTemplate>
+        <Grid Margin="12,8">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+         <StackPanel>
+          <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding Detail}" Foreground="#BDBDBD" FontSize="12" Margin="0,3,0,0"/>
+         </StackPanel>
+         <TextBlock Grid.Column="1" Text="{Binding Ping}" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="13" FontWeight="SemiBold"/>
+        </Grid>
+       </DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Name="NoServers" HorizontalAlignment="Center" Foreground="#BBBBBB" IsHitTestVisible="False"/>
+     </Grid>
+     <DockPanel Grid.Row="2">
+      <Button DockPanel.Dock="Right" Name="PickServer" Background="#F1F1F1" Foreground="#151515" MinWidth="104"/>
+      <Button DockPanel.Dock="Right" Name="CancelServer" Background="Transparent" Margin="0,0,5,0"/>
+      <TextBlock Name="PingProgress" FontSize="13" Foreground="#BBBBBB" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+    </Grid>
+   </Border>
   </Grid>
   <Grid Name="LaunchOverlay" Background="#CC0A0A0A" Visibility="Collapsed">
    <Border VerticalAlignment="Center" Width="494" Background="#1C1C1C" Padding="25,22" CornerRadius="19" BorderBrush="#444444" BorderThickness="1">

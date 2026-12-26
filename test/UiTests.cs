@@ -65,7 +65,33 @@ static class UiTests {
         Click("Import");
         Part<PasswordBox>("Secret").Password="trojan://synthetic@service.example.org:443?security=tls#Second";
         Click("Save");Pump(()=>Part<Grid>("Overlay").IsEnabled);
-        Check(Part<ComboBox>("Servers").Items.Count==2,"Manual import replaced server");
+        Click("Servers");
+        var rows=Part<ListBox>("ServerList");
+        Check(rows.Items.Count==2,"Manual import replaced server");
+        int calls=0;
+        ui.measureLatency=(profile,family,lookup,cancel)=>{Interlocked.Increment(ref calls);return profile.Name=="Second"?12:88;};
+        Part<TextBox>("ServerSearch").Text="Second";
+        Check(rows.Items.Count==1,"Server filter");
+        Click("PingAll");Pump(()=>Part<Button>("SortPing").IsEnabled);
+        Check(calls==2,"Check all servers even when filtered");
+        Part<TextBox>("ServerSearch").Clear();
+        Click("SortPing");
+        rows.SelectedIndex=0;
+        Click("PickServer");
+        Check(Store.Load<Preferences>("settings").Selected==1 && Part<Button>("Servers").Tag.ToString()=="12 мс","Wrong sorted selection");
+        Click("Servers");Click("SortPing");rows.SelectedIndex=1;Click("CancelServer");
+        Check(Store.Load<Preferences>("settings").Selected==1,"Cancel changed selection");
+        ui.measureLatency=(profile,family,lookup,cancel)=>{cancel.WaitHandle.WaitOne(3000);return 123;};
+        Click("Servers");Click("PingAll");Click("PingAll");
+        Pump(()=>Part<Button>("PingAll").IsEnabled);
+        Check(!Part<TextBlock>("PingProgress").Text.Contains("2 / 2"),"Stale results after stop");
+        Click("CancelServer");
+        ui.measureLatency=ServerLatency.Measure;
+        Check(ServerLatency.Measure(new Server("trojan://synthetic@127.0.0.1:443?security=tls"),0,0,CancellationToken.None)<0,"Loopback target accepted");
+        var local=new TcpListener(IPAddress.Loopback,0);local.Start();
+        try{Check(ServerLatency.Tcp(IPAddress.Loopback,((IPEndPoint)local.LocalEndpoint).Port,CancellationToken.None)>0 && local.Pending(),"TCP timing");}
+        finally{local.Stop();}
+        Console.WriteLine("PASS  Server search, ping all, sorting, persistence, cancellation and TCP timing");
         Click("Import");Part<PasswordBox>("Secret").Password="vless://invalid";
         Click("Save");Pump(()=>Part<Grid>("Overlay").IsEnabled);
         Check(Part<Grid>("Overlay").Visibility==Visibility.Visible && Store.Load<Preferences>("settings").Links.Length==2,"Invalid import replaced server");

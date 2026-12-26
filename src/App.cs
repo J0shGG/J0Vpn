@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("J0Vpn")]
 [assembly: AssemblyDescription("VPN and proxy client for Windows")]
 [assembly: AssemblyProduct("J0Vpn")]
-[assembly: AssemblyVersion("0.3.2.0")]
-[assembly: AssemblyFileVersion("0.3.2.0")]
+[assembly: AssemblyVersion("0.3.3.0")]
+[assembly: AssemblyFileVersion("0.3.3.0")]
 
 namespace J0Vpn {
 class App {
@@ -85,14 +85,15 @@ public partial class PanelUI {
         X("Port").Text=p.Port.ToString();
         BindNetwork();
         BindCatalog();
+        BindServers();
         BindAppPicker();
         BindLaunch(atLogon&&invalid==0);
         Translate();
         if(invalid>0)Say(T("Пропущены несовместимые сохранённые ссылки — ","Skipped incompatible saved links — ")+invalid);
-        foreach(string name in new[]{"Mode","Policy","Stack","Servers"})C(name).SelectionChanged+=(o,e)=>{
+        foreach(string name in new[]{"Mode","Policy","Stack"})C(name).SelectionChanged+=(o,e)=>{
             if(loading)return;
             p.Mode=Modes[C("Mode").SelectedIndex];p.Policy=C("Policy").SelectedIndex;p.Stack=C("Stack").SelectedIndex;
-            p.Selected=Math.Max(0,C("Servers").SelectedIndex);Refresh();Persist();Hint();
+            Refresh();Persist();Hint();
         };
         On("Lang",()=>{p.English=!p.English;Translate();Persist();});
         On("Add",ChooseApps);
@@ -114,7 +115,8 @@ public partial class PanelUI {
             if(e.Key!=System.Windows.Input.Key.Escape)return;
             if(trialCancel!=null){CancelProbe();return;}
             if(busy)return;
-            if(Get<Grid>("Overlay").IsVisible)CloseImport();
+            if(serverRows!=null)CloseServers();
+            else if(Get<Grid>("Overlay").IsVisible)CloseImport();
             else if(Get<Grid>("NetworkOverlay").IsVisible)CloseNetwork();
             else if(Get<Grid>("ManageOverlay").IsVisible)CloseCatalog();
             else if(Get<Grid>("PickerOverlay").IsVisible)CloseAppPicker();
@@ -150,7 +152,6 @@ public partial class PanelUI {
         Choice("Mode",Array.IndexOf(Modes,p.Mode),T("VPN для Windows (TUN)","Windows VPN (TUN)"),T("Локальный прокси с паролем","Password-protected local proxy"),T("Системный прокси","System proxy"),T("Локальный прокси без пароля","Local proxy without password"));
         Choice("Stack",p.Stack,T("Смешанный","Mixed"),T("Системный","System"),"gVisor");
         Choice("Policy",p.Policy,T("Все приложения","All apps"),T("Только выбранные","Selected apps only"),T("Все, кроме выбранных","All except selected apps"),T("Выбранные через VPN, остальным запрет","Selected via VPN, block others"));
-        Choice("Servers",p.Selected,servers.Count==0?new[]{T("Добавьте сервер","Add a server")}:servers.Select(x=>x.ToString()).ToArray());
         loading=false;Refresh();Hint();
     }
     void Hint(){
@@ -167,7 +168,7 @@ public partial class PanelUI {
         bool active=session!=null,has=servers.Count>0;
         Show("TunStack",p.Mode==0);Show("Local",p.Mode!=0);Show("Rules",p.Mode==0);Show("AppPanel",p.Mode==0&&p.Policy!=0);
         Show("Update",!String.IsNullOrEmpty(p.Subscription));Show("Clear",has||!String.IsNullOrEmpty(p.Subscription));
-        C("Servers").IsEnabled=has;
+        ServerButton();
         Get<StackPanel>("Settings").IsEnabled=!busy&&!active;
         B("Import").IsEnabled=B("Update").IsEnabled=!active&&!busy;
         B("Lang").IsEnabled=B("Power").IsEnabled=B("Connect").IsEnabled=!busy;
@@ -238,6 +239,7 @@ public partial class PanelUI {
     public void Fail(Exception ex){
         if(exiting)return;
         RestoreFromTray();
+        if(serverRows!=null)CloseServers();
         if(Get<Grid>("LaunchOverlay").Visibility==Visibility.Visible)CloseLaunch();
         var notice=ex as Notice;
         string message=notice!=null?Messages.Text(notice,p.English):ex is WebException?

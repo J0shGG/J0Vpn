@@ -107,6 +107,7 @@ public partial class PanelUI {
             next.Lookup=C("Lookup").SelectedIndex;
             next.Mtu=MtuChoices[C("Mtu").SelectedIndex];
             Store.Save("settings",next);
+            if(p.Lookup!=next.Lookup||p.Family!=next.Family)latencies.Clear();
             p=next;
             CloseNetwork();
             Refresh();

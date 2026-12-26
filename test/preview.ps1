@@ -17,6 +17,9 @@ function Save-WindowPreview([string]$name,[bool]$en,[int]$policy){
         $p.Apps.Clear();$p.Apps.Add("C:\Program Files\Example\Browser.exe")
     }
     if($name -eq "proxy"){$p.Mode=3}
+    if($name -eq "servers"){
+        $p.Links=@('trojan://synthetic@one.example.org:443?security=tls#Amsterdam','vless://11111111-1111-4111-8111-111111111111@two.example.org:443?security=tls&type=ws#Helsinki','hy2://synthetic@three.example.org:443#Frankfurt','trojan://synthetic@four.example.org:443?security=tls#London')
+    }
     $ui=[J0Vpn.PanelUI]::new($p)
     $w=$ui.W;$w.Width=900;$w.Height=714
     if($name -eq "import"){
@@ -36,6 +39,11 @@ function Save-WindowPreview([string]$name,[bool]$en,[int]$policy){
     if($name -eq "manage"){
         $w.FindName("Clear").RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
         if($w.FindName("ManageOverlay").Visibility -ne "Visible"){throw "Missing server manager"}
+    }
+    if($name -eq "servers"){
+        $scores=$ui.GetType().GetField("latencies","Instance,NonPublic").GetValue($ui)
+        $scores.Add(0,48);$scores.Add(1,28);$scores.Add(2,-1);$scores.Add(3,81)
+        $w.FindName("Servers").RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
     }
     $grid=$w.Content
     $grid.Measure([Windows.Size]::new(884,675));$grid.Arrange([Windows.Rect]::new(0,0,884,675));$grid.UpdateLayout()
@@ -59,4 +67,5 @@ Save-WindowPreview 'settings' $false 0
 Save-WindowPreview 'manage' $true 1
 Save-WindowPreview 'client' $false 1
 Save-WindowPreview 'proxy' $false 1
+Save-WindowPreview 'servers' $false 0
 
