@@ -1,0 +1,278 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="J0Vpn" Width="900" Height="714" MinWidth="830" MinHeight="605" WindowStartupLocation="CenterScreen" Background="#111111" Foreground="#F4F4F4" FontFamily="Segoe UI" FontSize="14" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+ <Window.Resources>
+  <SolidColorBrush x:Key="Hint" Color="#BBBBBB"/>
+  <SolidColorBrush x:Key="Accent" Color="#F1F1F1"/>
+  <Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center"/></Style>
+  <Style x:Key="Label" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Foreground" Value="{StaticResource Hint}"/><Setter Property="FontSize" Value="13"/><Setter Property="Margin" Value="0,10,0,4"/></Style>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#333333"/><Setter Property="Foreground" Value="#F4F4F4"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="14,9"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Name="B" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+    <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.82"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.6"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value=".42"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Foreground" Value="#F4F4F4"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Margin" Value="0,9,0,9"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+    <Grid Name="Track"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="42"/></Grid.ColumnDefinitions>
+     <ContentPresenter VerticalAlignment="Center"/>
+     <Border Grid.Column="1" Name="Slide" Width="40" Height="22" Background="#464646" CornerRadius="11">
+      <Ellipse Name="Knob" HorizontalAlignment="Left" Width="16" Height="16" Margin="3" Fill="#E3E3E3"/>
+     </Border>
+    </Grid>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsChecked" Value="True">
+      <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+      <Setter TargetName="Knob" Property="Fill" Value="#111111"/>
+      <Setter TargetName="Slide" Property="Background" Value="#F8F8F8"/>
+     </Trigger>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Track" Property="Opacity" Value=".85"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Track" Property="Opacity" Value=".46"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="TextBox"><Setter Property="Foreground" Value="White"/><Setter Property="CaretBrush" Value="White"/><Setter Property="Background" Value="#141414"/><Setter Property="Padding" Value="10,8"/><Setter Property="BorderBrush" Value="#3C3C3C"/><Setter Property="VerticalContentAlignment" Value="Center"/></Style>
+  <Style TargetType="ListBoxItem">
+   <Setter Property="Foreground" Value="#F4F4F4"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+    <Border Name="AppRow" Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="AppRow" Property="Background" Value="#303030"/></Trigger>
+     <Trigger Property="IsSelected" Value="True"><Setter TargetName="AppRow" Property="Background" Value="#505050"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBoxItem">
+   <Setter Property="Foreground" Value="White"/><Setter Property="Padding" Value="10"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+    <Border Name="Item" Padding="10,8" Background="#2C2C2C"><ContentPresenter/></Border>
+    <ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Item" Property="Background" Value="#494949"/></Trigger><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Item" Property="Background" Value="#383838"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Height" Value="40"/><Setter Property="Foreground" Value="White"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+    <Grid><ToggleButton Focusable="False" IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}">
+     <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="Frame" Background="#262626" BorderBrush="#3C3C3C" BorderThickness="1" CornerRadius="8"><Path HorizontalAlignment="Right" VerticalAlignment="Center" Data="M0,0 L5,5 10,0" Stroke="#BBBBBB" StrokeThickness="1.5" Margin="0,0,15,0"/></Border>
+      <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="#F1F1F1"/></Trigger></ControlTemplate.Triggers>
+     </ControlTemplate></ToggleButton.Template>
+    </ToggleButton><ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="12,0,34,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+    <Popup Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" AllowsTransparency="True" Focusable="False"><Border Width="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}" Margin="0,3" Background="#2C2C2C" Padding="4" CornerRadius="8"><ScrollViewer MaxHeight="270" VerticalScrollBarVisibility="Auto"><ItemsPresenter/></ScrollViewer></Border></Popup>
+    </Grid><ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger></ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Grid Background="#111111">
+  <Grid Margin="26,16,26,17" Name="Body" Background="#111111">
+   <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="*"/><RowDefinition Height="Auto" MinHeight="45"/></Grid.RowDefinitions>
+   <Grid Margin="0,0,0,12">
+    <StackPanel Orientation="Horizontal">
+     <Canvas Width="44" Height="36"><Rectangle Width="35" Height="35" RadiusX="10" RadiusY="10" Fill="#F1F1F1"/><Path Data="M11,10 H23 V20 Q23,26 17,26 Q11,26 11,20" Stroke="#111111" StrokeThickness="4" StrokeLineJoin="Round"/></Canvas>
+     <TextBlock Text="J0Vpn" FontWeight="Bold" FontSize="25"/><TextBlock Text="0.3.0" Foreground="#A1A1A1" FontSize="12" Margin="9,5,0,0"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Name="LaunchOptions" Content="Запуск" Margin="0,0,8,0" VerticalAlignment="Center" Background="#282828"/><Button Name="Network" Margin="0,0,10,0" VerticalAlignment="Center" Background="#282828"><StackPanel Orientation="Horizontal"><Path Data="M0,4 H5 M10,4 H16 M0,12 H9 M14,12 H16 M5,4 A2,2 0 1 1 10,4 A2,2 0 1 1 5,4 M9,12 A2,2 0 1 1 14,12 A2,2 0 1 1 9,12" Stroke="#F4F4F4" StrokeThickness="1.3" VerticalAlignment="Center"/><TextBlock Name="NetworkLabel" Margin="9,0,0,0" Text="Сеть"/></StackPanel></Button><Button Name="Lang" Content="EN" ToolTip="English" Margin="0,0,10,0" VerticalAlignment="Center"/><Button Name="Update" Content="Обновить подписку" Margin="0,0,8,0" VerticalAlignment="Center" Background="#282828"/><Button Name="Import" Content="＋  Добавить сервер" VerticalAlignment="Center" Background="#F1F1F1" Foreground="#151515"/></StackPanel>
+   </Grid>
+   <Grid Grid.Row="1">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="0.86*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="1.14*"/></Grid.ColumnDefinitions>
+    <Border CornerRadius="20" BorderBrush="#323232" BorderThickness="1" ClipToBounds="True">
+     <Border.Background><SolidColorBrush Color="#1C1C1C"/></Border.Background>
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <StackPanel Margin="10,26,10,0">
+       <TextBlock Name="State" Text="Отключено" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+       <TextBlock Name="Time" Text="00:00:00" FontSize="16" FontFamily="Consolas" Margin="0,8,0,0" Foreground="#BBBBBB" HorizontalAlignment="Center"/>
+      </StackPanel>
+      <Viewbox Grid.Row="1" Margin="0,4" Stretch="Uniform"><Grid Width="300" Height="238">
+       <Ellipse Width="236" Height="236" Stroke="#303030" StrokeThickness="1"/>
+       <Ellipse Width="201" Height="201" Stroke="#454545" StrokeThickness="1"/>
+       <Ellipse Width="167" Height="167" Fill="#232323" Stroke="#606060" StrokeThickness="1"/>
+       <Ellipse Width="7" Height="7" Fill="#7F7F7F" Margin="0,0,154,146"/>
+       <Ellipse Width="6" Height="6" Fill="#BDBDBD" Margin="172,103,0,0"/>
+       <Button Name="Power" Width="138" Height="138" Background="#F1F1F1" ToolTip="Подключить или отключить" AutomationProperties.Name="Переключить соединение">
+        <Button.Template><ControlTemplate TargetType="Button"><Grid Name="Glow"><Ellipse Fill="{TemplateBinding Background}"></Ellipse>
+         <Path Data="M26,1 L26,25 M14,8 A22,22 0 1 0 38,8" Stroke="#151515" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Grid><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Glow" Property="Opacity" Value=".85"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="Glow" Property="Opacity" Value=".6"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Button.Template>
+       </Button>
+      </Grid></Viewbox>
+      <StackPanel Grid.Row="2" Margin="24,0,24,24">
+       <TextBlock Name="Location" Text="Сервер не выбран" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="17"/>
+       <TextBlock Name="Detail" Text="VLESS" Foreground="#BBBBBB" HorizontalAlignment="Center" Margin="0,5,0,16" FontSize="13"/>
+       <Button Name="Probe" Visibility="Collapsed" Content="Проверить доступ к github.com" FontSize="13" Background="#333333" Padding="6,8" Margin="0,0,0,9"/>
+       <Button Name="Connect" Content="Подключить" FontSize="16" Height="45" Foreground="#151515" Background="{StaticResource Accent}"/>
+      </StackPanel>
+     </Grid>
+    </Border>
+    <Border Grid.Column="2" CornerRadius="20" Background="#1C1C1C" Padding="21,17" BorderBrush="#323232" BorderThickness="1">
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,4,0"><StackPanel Name="Settings">
+       <Grid><TextBlock Name="Heading" Text="Подключение" FontSize="20" FontWeight="SemiBold"/><Button Name="CheckProfile" Content="Проверить" Padding="10,5" FontSize="12" HorizontalAlignment="Right" ToolTip="Проверить настройки без подключения"/></Grid>
+       <Grid Margin="0,12,0,6"><TextBlock Name="ServerLabel" Text="Сервер" Foreground="{StaticResource Hint}" FontSize="13"/><Button Name="Clear" HorizontalAlignment="Right" Content="Удалить профиль" FontSize="12" Background="Transparent" Foreground="#BBBBBB" Padding="3,0"/></Grid>
+       <ComboBox Name="Servers" AutomationProperties.LabeledBy="{Binding ElementName=ServerLabel}"/>
+       <TextBlock Style="{StaticResource Label}" Name="ModeLabel" Text="Режим работы"/>
+       <ComboBox Name="Mode" AutomationProperties.LabeledBy="{Binding ElementName=ModeLabel}"/>
+       <Grid Margin="0,0,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="118"/></Grid.ColumnDefinitions>
+        <StackPanel Name="TunStack" Margin="0,0,14,0"><TextBlock Style="{StaticResource Label}" Name="StackLabel" Text="Стек туннеля"/><ComboBox Name="Stack" AutomationProperties.LabeledBy="{Binding ElementName=StackLabel}"/></StackPanel>
+        <StackPanel Name="Local"><TextBlock Style="{StaticResource Label}" Name="AddressLabel" Text="Локальный адрес"/><TextBox IsReadOnly="True" Text="127.0.0.1" Height="40" Margin="0,0,14,0"/></StackPanel>
+        <StackPanel Grid.Column="1"><TextBlock Style="{StaticResource Label}" Name="PortLabel" Text="Порт прокси"/><TextBox Name="Port" AutomationProperties.LabeledBy="{Binding ElementName=PortLabel}" Height="40" MaxLength="5"/></StackPanel>
+       </Grid>
+       <StackPanel Name="Rules">
+        <TextBlock Style="{StaticResource Label}" Name="RulesLabel" Text="Через VPN"/>
+        <ComboBox Name="Policy" AutomationProperties.LabeledBy="{Binding ElementName=RulesLabel}"/>
+        <StackPanel Name="AppPanel" Margin="0,10,0,0">
+         <Grid>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+           <Button Name="Add" Content="＋ Файл .exe" Padding="10,6"/>
+           <Button Name="RunningApps" Content="Из запущенных" Margin="6,0,0,0" Padding="10,6"/>
+          </StackPanel>
+          <Button Name="Remove" Content="Убрать" HorizontalAlignment="Right" Padding="10,6"/>
+         </Grid>
+         <ListBox Name="Apps" Height="57" Margin="0,8,0,0" Background="#141414" Foreground="#F4F4F4" BorderThickness="0" SelectionMode="Extended" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+        </StackPanel>
+       </StackPanel>
+       <TextBlock Name="Explain" TextWrapping="Wrap" Foreground="#BBBBBB" FontSize="13" Margin="0,10,0,0" LineHeight="18"/>
+      </StackPanel>
+      <Border Name="Credentials" Visibility="Collapsed" CornerRadius="10" Background="#141414" BorderBrush="#343434" BorderThickness="1" Padding="12" Margin="0,16,0,0">
+       <StackPanel>
+        <Grid>
+         <TextBlock Name="CredentialsTitle" Text="Доступ к прокси" FontWeight="SemiBold" FontSize="14"/>
+         <TextBlock Text="j0vp" FontFamily="Consolas" Foreground="#F6F6F6" HorizontalAlignment="Right"/>
+        </Grid>
+        <TextBlock Name="AccessHelp" Margin="0,7,0,9" TextWrapping="Wrap" FontSize="13" Foreground="#BDBDBD" Text="Пароль меняется при каждом подключении."/>
+        <TextBox Name="SessionPass" IsReadOnly="True" IsUndoEnabled="False" FontFamily="Consolas" Background="#222222" BorderThickness="0" FontSize="13" TextWrapping="Wrap" IsTabStop="False" Margin="0,0,0,8" Visibility="Collapsed"/>
+        <Button Name="ShowPass" Content="Показать пароль" Padding="10,6" FontSize="13"/>
+       </StackPanel>
+      </Border>
+      <TextBlock Name="ProxyWarning" Visibility="Collapsed" Margin="0,12,0,0" TextWrapping="Wrap" FontSize="13" Foreground="#C3C3C3" />
+      </StackPanel>
+     </ScrollViewer>
+    </Border>
+   </Grid>
+   <TextBlock Grid.Row="2" Name="Note" Margin="3,10,3,0" TextWrapping="Wrap" FontSize="13" Foreground="#BBBBBB"/>
+  </Grid>
+  <Grid Name="LaunchOverlay" Background="#CC0A0A0A" Visibility="Collapsed">
+   <Border VerticalAlignment="Center" Width="494" Background="#1C1C1C" Padding="25,22" CornerRadius="19" BorderBrush="#444444" BorderThickness="1">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel KeyboardNavigation.TabNavigation="Cycle" Margin="0,0,4,0">
+      <TextBlock Name="LaunchTitle" FontSize="21" FontWeight="SemiBold" Margin="0,0,0,10"/>
+      <CheckBox Name="AutoStart" Content="Запускать при входе в Windows"/>
+      <TextBlock Name="LaunchHint" TextWrapping="Wrap" Foreground="#BBBBBB" Margin="0,0,0,7" FontSize="13" LineHeight="18"/>
+      <CheckBox Name="StartHidden" Content="Запускать в трее"/>
+      <CheckBox Name="AutoConnect" Content="Подключаться к выбранному серверу"/>
+      <TextBlock Name="AutoConnectHint" TextWrapping="Wrap" Foreground="#BBBBBB" Margin="0,0,0,7" FontSize="13" LineHeight="18"/>
+      <Border Height="1" Background="#363636" Margin="0,8,0,8"/>
+      <CheckBox Name="TrayMinimize" Content="Сворачивать в трей"/>
+      <TextBlock Name="TrayHint" TextWrapping="Wrap" Foreground="#BBBBBB" Margin="0,0,0,7" FontSize="13" LineHeight="18"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,15,0,0">
+       <Button Name="CancelLaunch" Content="Отмена" Background="Transparent" Margin="0,0,5,0"/>
+       <Button Name="SaveLaunch" Content="Сохранить" Background="#F1F1F1" Foreground="#151515"/>
+      </StackPanel>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Grid>
+  <Grid Name="PickerOverlay" Background="#CC0A0A0A" Visibility="Collapsed">
+   <Border VerticalAlignment="Center" Width="505" MaxHeight="520" Background="#1C1C1C" Padding="24,21" CornerRadius="19" BorderBrush="#444444" BorderThickness="1">
+    <Grid KeyboardNavigation.TabNavigation="Cycle">
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <StackPanel>
+      <TextBlock Name="PickerTitle" FontSize="21" FontWeight="SemiBold"/>
+      <TextBlock Name="PickerHint" TextWrapping="Wrap" Foreground="#BBBBBB" Margin="0,8,0,3" FontSize="13"/>
+      <TextBlock Name="PickerSearch" Style="{StaticResource Label}"/>
+      <TextBox Name="AppFilter" MaxLength="512" IsUndoEnabled="False" AutomationProperties.LabeledBy="{Binding ElementName=PickerSearch}"/>
+     </StackPanel>
+     <Grid Grid.Row="1" Margin="0,12,0,14">
+      <ListBox Name="PickerList" SelectionMode="Multiple" Background="#141414" Foreground="#F4F4F4" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+      <TextBlock Name="PickerNone" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="#BBBBBB"/>
+     </Grid>
+     <Grid Grid.Row="2">
+      <TextBlock Name="PickerCount" Foreground="#BBBBBB" FontSize="13"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+       <Button Name="PickerCancel" Content="Отмена" Background="Transparent" Margin="0,0,5,0"/>
+       <Button Name="PickerSave" Content="Добавить" Background="#F1F1F1" Foreground="#151515"/>
+      </StackPanel>
+     </Grid>
+    </Grid>
+   </Border>
+  </Grid>
+  <Grid Name="ManageOverlay" Background="#CC0A0A0A" Visibility="Collapsed">
+   <Border VerticalAlignment="Center" Width="450" Background="#1C1C1C" Padding="25" CornerRadius="19" BorderBrush="#444444" BorderThickness="1">
+    <StackPanel>
+     <TextBlock Name="ManageTitle" FontSize="21" FontWeight="SemiBold" Text="Серверы"/>
+     <TextBlock Name="SelectedName" Margin="0,14,0,0" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="15"/>
+     <TextBlock Name="CountInfo" Margin="0,6,0,12" Foreground="#C3C3C3" TextWrapping="Wrap" FontSize="13"/>
+     <Button Name="RemoveSelected" Margin="0,0,0,7" Content="Удалить сервер"/>
+     <Button Name="RemoveRemote" Margin="0,0,0,7" Content="Удалить подписку"/>
+     <Button Name="RemoveAll" Margin="0,0,0,7" Content="Удалить все серверы"/>
+     <Button Name="Back" Content="Закрыть" Margin="0,8,0,0" Background="#F1F1F1" Foreground="#151515"/>
+    </StackPanel>
+   </Border>
+  </Grid>
+  <Grid Name="NetworkOverlay" Background="#CC0A0A0A" Visibility="Collapsed">
+   <Border VerticalAlignment="Center" Width="542" Background="#1C1C1C" Padding="25,19" CornerRadius="19" BorderBrush="#444444" BorderThickness="1">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Margin="0,0,4,0">
+      <TextBlock Name="NetTitle" Text="Настройки сети" FontSize="22" FontWeight="SemiBold"/>
+      <TextBlock Name="NetHelp" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,9,0,5" Foreground="#BDBDBD" FontSize="13" LineHeight="19"/>
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="1.08*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <StackPanel Margin="0,0,12,0">
+        <TextBlock Name="FamilyLabel" Text="Адрес сервера" Style="{StaticResource Label}"/>
+        <ComboBox Name="Family" AutomationProperties.LabeledBy="{Binding ElementName=FamilyLabel}"/>
+       </StackPanel>
+       <StackPanel Grid.Column="1">
+        <TextBlock Name="ProbeLabel" Text="Сайт для проверки" Style="{StaticResource Label}"/>
+        <ComboBox Name="ProbeTarget" AutomationProperties.LabeledBy="{Binding ElementName=ProbeLabel}"/>
+       </StackPanel>
+      </Grid>
+      <TextBlock Name="LookupLabel" Text="DNS до подключения" Style="{StaticResource Label}"/>
+      <ComboBox Name="Lookup" AutomationProperties.LabeledBy="{Binding ElementName=LookupLabel}"/>
+      <TextBlock Name="FamilyInfo" TextWrapping="Wrap" Margin="0,8,0,8" Foreground="#BDBDBD" FontSize="13" LineHeight="18"/>
+      <TextBlock Name="FragmentLabel" Text="Фрагментация TLS" Style="{StaticResource Label}"/>
+      <ComboBox Name="Fragment" AutomationProperties.LabeledBy="{Binding ElementName=FragmentLabel}"/>
+      <TextBlock Name="FragmentInfo" TextWrapping="Wrap" Margin="0,7,0,5" Foreground="#BDBDBD" FontSize="13" LineHeight="18"/>
+      <Border Height="1" Background="#353535" Margin="0,7,0,12"/>
+      <TextBlock Name="NetTunLabel" FontSize="15" FontWeight="SemiBold" Text="Только для VPN (TUN)"/>
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="112"/></Grid.ColumnDefinitions>
+       <StackPanel Margin="0,0,12,0">
+        <TextBlock Name="DnsLabel" Text="DNS через HTTPS" Style="{StaticResource Label}"/>
+        <ComboBox Name="Dns" AutomationProperties.LabeledBy="{Binding ElementName=DnsLabel}"/>
+       </StackPanel>
+       <StackPanel Grid.Column="1">
+        <TextBlock Text="MTU" Style="{StaticResource Label}"/>
+        <ComboBox Name="Mtu" AutomationProperties.Name="MTU"/>
+       </StackPanel>
+      </Grid>
+      <TextBlock Name="DnsInfo" TextWrapping="Wrap" Foreground="#BDBDBD" FontSize="13" LineHeight="18" Margin="0,9,0,0"/>
+      <TextBlock Name="MtuInfo" TextWrapping="Wrap" Foreground="#BDBDBD" FontSize="13" LineHeight="18" Margin="0,10,0,0"/>
+      <Grid Margin="0,20,0,0">
+       <Button Name="NetReset" Content="По умолчанию" HorizontalAlignment="Left" Background="#2C2C2C"/>
+       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Name="NetCancel" Content="Отмена" Background="Transparent" Margin="0,0,5,0"/>
+        <Button Name="NetSave" Content="Сохранить" Background="#F1F1F1" Foreground="#151515"/>
+       </StackPanel>
+      </Grid>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Grid>
+  <Grid Name="Overlay" Background="#CC0A0A0A" Visibility="Collapsed">
+   <Border VerticalAlignment="Center" Width="495" Background="#1C1C1C" Padding="26" CornerRadius="19" BorderBrush="#444444" BorderThickness="1">
+    <StackPanel>
+     <TextBlock Name="TitleImport" Text="Добавить сервер" FontSize="22" FontWeight="SemiBold"/>
+     <TextBlock Name="HelpImport" Text="Вставьте ссылку VLESS или HTTPS-ссылку на подписку. Можно добавить несколько ссылок VLESS, по одной в строке." TextWrapping="Wrap" Margin="0,12,0,14" Foreground="#BBBBBB"/>
+     <Grid Margin="0,0,0,7">
+      <TextBlock Name="EntryLabel" Text="Ссылка" Foreground="#BBBBBB" FontSize="13"/>
+      <Button Name="Reveal" HorizontalAlignment="Right" Content="Показать текст" Foreground="#F1F1F1" Background="Transparent" FontSize="13" Padding="4,2"/>
+     </Grid>
+     <PasswordBox Name="Secret" AutomationProperties.LabeledBy="{Binding ElementName=EntryLabel}" MaxLength="65000" Height="44" Padding="9" Background="#141414" Foreground="#EEEEEE" CaretBrush="#EEEEEE" BorderBrush="#3C3C3C" VerticalContentAlignment="Center"/>
+     <TextBox Name="Input" AutomationProperties.LabeledBy="{Binding ElementName=EntryLabel}" Visibility="Collapsed" IsUndoEnabled="False" Height="109" AcceptsReturn="True" VerticalContentAlignment="Top" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MaxLength="2000000"/>
+     <TextBlock Name="ImportNote" Margin="0,12,0,20" TextWrapping="Wrap" Foreground="#BBBBBB" FontSize="13"/>
+     <Grid><Button Name="Paste" Content="Вставить" HorizontalAlignment="Left"/><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Name="Cancel" Content="Отмена" Background="Transparent" Margin="0,0,7,0"/><Button Name="Save" Content="Импортировать" Background="{StaticResource Accent}" Foreground="#151515"/></StackPanel></Grid>
+    </StackPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</Window>

@@ -1,0 +1,220 @@
+﻿using System;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Linq;
+using System.Windows;
+using System.Windows.Threading;
+using System.Windows.Controls;
+using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Diagnostics;
+using System.Windows.Media.Imaging;
+using System.Windows.Media;
+
+namespace J0Vpn {
+static class UiTests {
+    static PanelUI ui;
+    static T Part<T>(string name) where T:class{return ui.W.FindName(name) as T;}
+    static void Check(bool state,string text){if(!state)throw new InvalidOperationException(text);}
+    static void Click(string name){
+        var b=Part<Button>(name);
+        Check(b!=null && b.IsEnabled && b.Visibility==Visibility.Visible,"Disabled button "+name);
+        b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+    static void Pump(Func<bool> done){
+        var watch=Stopwatch.StartNew();
+        while(!done()){
+            if(watch.ElapsedMilliseconds>18000)throw new TimeoutException("UI dispatch");
+            var frame=new DispatcherFrame();
+            Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>frame.Continue=false));
+            Dispatcher.PushFrame(frame);Thread.Sleep(10);
+        }
+    }
+    static void Settings(){
+        Click("Lang");
+        Check(Part<TextBlock>("Heading").Text=="Connection","English");
+        Click("Network");
+        Part<ComboBox>("Mtu").SelectedIndex=0;
+        Part<ComboBox>("Family").SelectedIndex=1;
+        Part<ComboBox>("ProbeTarget").SelectedIndex=2;
+        Part<ComboBox>("Dns").SelectedIndex=2;
+        Part<ComboBox>("Lookup").SelectedIndex=1;
+        Click("NetSave");
+        var saved=Store.Load<Preferences>("settings");
+        Check(saved.English && saved.Mtu==1280 && saved.Family==1 && saved.Dns==2 && saved.Lookup==1 && saved.ProbeTarget==2,"Network save");
+        Click("Network");Click("NetReset");Click("NetCancel");
+        Click("Network");Check(Part<ComboBox>("Mtu").SelectedIndex==0,"Cancel changed MTU");
+        Click("NetReset");Click("NetSave");
+        Check(Store.Load<Preferences>("settings").Mtu==1400 && Store.Load<Preferences>("settings").ProbeTarget==0,"Defaults");
+        Click("Lang");Check(Part<TextBlock>("Heading").Text=="Подключение","Russian");
+        Console.WriteLine("PASS  Network options, defaults, cancellation and RU/EN persistence");
+    }
+    static void Import(){
+        Click("Import");
+        Check(Part<PasswordBox>("Secret").Visibility==Visibility.Visible,"Missing password box");
+        string server="vless://11111111-1111-4111-8111-111111111111@example.org:443?security=tls&type=ws#Local%20sample";
+        Part<PasswordBox>("Secret").Password=server;
+        Click("Reveal");Check(Part<TextBox>("Input").Text==server,"Reveal");
+        Click("Reveal");Check(Part<TextBox>("Input").Text.Length==0,"Hidden input not cleared");
+        Click("Save");Pump(()=>Part<Grid>("Overlay").IsEnabled);
+        Check(Part<Grid>("Overlay").Visibility==Visibility.Collapsed && Part<PasswordBox>("Secret").Password.Length==0,"Secret retention");
+        Check(Part<TextBlock>("Location").Text=="Local sample","Import failed");
+        Click("Import");
+        Part<PasswordBox>("Secret").Password="trojan://synthetic@service.example.org:443?security=tls#Second";
+        Click("Save");Pump(()=>Part<Grid>("Overlay").IsEnabled);
+        Check(Part<ComboBox>("Servers").Items.Count==2,"Manual import replaced server");
+        Click("Import");Part<PasswordBox>("Secret").Password="vless://invalid";
+        Click("Save");Pump(()=>Part<Grid>("Overlay").IsEnabled);
+        Check(Part<Grid>("Overlay").Visibility==Visibility.Visible && Store.Load<Preferences>("settings").Links.Length==2,"Invalid import replaced server");
+        Click("Cancel");Click("Clear");Click("Back");
+        Console.WriteLine("PASS  Masked entry, add, invalid import rollback, server manager");
+        Click("CheckProfile");Pump(()=>Part<Button>("CheckProfile").IsEnabled);
+        Check(Part<TextBlock>("Note").Text.StartsWith("Ядра приняли"),"Offline engine validation: "+Part<TextBlock>("Note").Text);
+        Part<ComboBox>("Policy").SelectedIndex=1;Click("CheckProfile");
+        Check(Part<TextBlock>("Note").Text.Contains(".exe"),"Empty app rule");
+        Part<ComboBox>("Mode").SelectedIndex=1;
+        Check(Store.Load<Preferences>("settings").Mode==3 && Part<StackPanel>("Rules").Visibility==Visibility.Collapsed,"Private mode selected");
+        Part<TextBox>("Port").Text="42";Click("CheckProfile");
+        Check(Part<TextBlock>("Note").Text.Contains("1024"),"Port validation");
+        Console.WriteLine("PASS  Offline engine checks, app-rule validation, private proxy mode");
+    }
+    static void LaunchOptions(){
+        bool enabled=false;
+        int changes=0;
+        ui.readStartup=()=>enabled;
+        ui.writeStartup=value=>{enabled=value;changes++;};
+        Click("LaunchOptions");
+        Check(!Part<CheckBox>("AutoConnect").IsEnabled,"Logon required");
+        Part<CheckBox>("AutoStart").IsChecked=true;
+        Click("CancelLaunch");Check(!enabled&&changes==0,"Cancel changed startup");
+        Click("LaunchOptions");
+        Part<CheckBox>("AutoStart").IsChecked=true;
+        Part<CheckBox>("StartHidden").IsChecked=true;
+        Part<CheckBox>("AutoConnect").IsChecked=true;
+        Part<CheckBox>("TrayMinimize").IsChecked=true;
+        Click("SaveLaunch");
+        var saved=Store.Load<Preferences>("settings");
+        Check(enabled&&changes==1&&saved.ConnectOnLogon&&saved.StartHidden&&saved.MinimizeToTray,"Startup choices");
+        Click("LaunchOptions");
+        Part<CheckBox>("AutoStart").IsChecked=false;
+        Click("SaveLaunch");
+        saved=Store.Load<Preferences>("settings");
+        Check(!enabled&&changes==2&&!saved.ConnectOnLogon&&!saved.StartHidden&&saved.MinimizeToTray,"Disable startup");
+        Click("Network");
+        Check(Part<ComboBox>("Fragment").IsEnabled,"Compatible TLS profile");
+        Part<ComboBox>("Fragment").SelectedIndex=2;
+        Click("NetSave");
+        saved=Store.Load<Preferences>("settings");
+        Check(saved.Fragment==2,"Saved fragment setting");
+        var selected=new Server(saved.Links[saved.Selected]);
+        Check(Plans.Client(selected,"192.0.2.1",10888,"synthetic",saved).Contains("finalmask"),"Fragment not applied");
+        var other=new Server("hy2://synthetic@example.org:443");
+        Check(!Plans.Client(other,"192.0.2.1",10888,"synthetic",saved).Contains("finalmask"),"Applied TLS setting to QUIC");
+        Click("Network");Click("NetReset");Click("NetSave");
+        Check(Store.Load<Preferences>("settings").Fragment==0,"Fragment reset");
+        Console.WriteLine("PASS  Sign-in preferences via fake registry, tray and TLS fragmentation");
+    }
+    static void AppSelection(){
+        Part<ComboBox>("Mode").SelectedIndex=0;
+        Part<ComboBox>("Policy").SelectedIndex=3;
+        Part<TextBox>("Port").Text="10888";
+        Check(Part<StackPanel>("AppPanel").Visibility==Visibility.Visible,"No strict list");
+        string path=Assembly.GetExecutingAssembly().Location;
+        string second=Path.Combine(Path.GetDirectoryName(path),"Another.exe");
+        string[] candidates={path,path.ToUpperInvariant(),second,@"\\server\share\fake.exe",@"C:\temp\file.txt",@"C:\Temp\..\fake.exe"};
+        var open=typeof(PanelUI).GetMethod("OpenAppPicker",BindingFlags.Instance|BindingFlags.NonPublic);
+        open.Invoke(ui,new object[]{candidates});
+        var list=Part<ListBox>("PickerList");
+        Check(list.Items.Count==2&&!Part<Button>("PickerSave").IsEnabled,"Picker path validation");
+        Part<TextBox>("AppFilter").Text="another.EXE";
+        Check(((ListBoxItem)list.Items[0]).Visibility==Visibility.Collapsed&&((ListBoxItem)list.Items[1]).Visibility==Visibility.Visible,"Case-insensitive filtering");
+        Click("PickerCancel");
+        Check(list.Items.Count==0&&Part<TextBox>("AppFilter").Text==""&&Store.Load<Preferences>("settings").Apps.Count==0,"Cancel must forget enumerated paths");
+        open.Invoke(ui,new object[]{candidates});
+        list.SelectedIndex=0;Click("PickerSave");
+        var saved=Store.Load<Preferences>("settings");
+        int skipped;Catalog.Restore(saved,out skipped);
+        Check(saved.Policy==3&&saved.Apps.Single()==path&&list.Items.Count==0,"Persist only chosen path and strict mode");
+        Click("Lang");
+        Check(Part<ComboBox>("Policy").SelectedIndex==3&&Part<ComboBox>("Policy").Text.Contains("block others"),"Translated strict rule");
+        Click("Lang");Click("CheckProfile");Pump(()=>Part<Button>("CheckProfile").IsEnabled);
+        Check(Part<TextBlock>("Note").Text.StartsWith("Ядра приняли"),"Check profile with strict rule");
+        Part<ListBox>("Apps").SelectedIndex=0;Click("Remove");
+        Check(Store.Load<Preferences>("settings").Apps.Count==0,"Remove executable");
+        Click("CheckProfile");
+        Check(Part<TextBlock>("Note").Text.Contains(".exe"),"Strict mode without app should wait");
+        Part<ComboBox>("Mode").SelectedIndex=1;
+        Console.WriteLine("PASS  Open-app picker, search, validation, cancel, strict selection and removal");
+    }
+    static void Trial(){
+        Check(Part<Button>("Probe").IsEnabled && ((string)Part<Button>("Probe").Content).Contains("github.com"),"Inactive probe control");
+        foreach(int i in new[]{0,1,2}){
+            var original=new Preferences{Mode=1,Policy=3,Family=3,Lookup=2,ProbeTarget=i,Subscription="https://example.org/synthetic"};
+            var options=ConnectionProbe.TrialSettings(original,19871);
+            Check(options.Mode==3&&options.Port==19871&&options.Lookup==2&&options.Family==3&&options.ProbeTarget==i,"Temporary proxy options");
+            Check(original.Mode==1&&options.Subscription==""&&options.Links.Length==0,"Settings isolation");
+            var req=ConnectionProbe.Build(options.Port,"test-auth",i);
+            Check(req.RequestUri.Host==ConnectionProbe.Host(i)&&req.RequestUri.Scheme=="https"&&req.RequestUri.AbsolutePath=="/","Probe origin");
+            Check(req.Proxy.GetProxy(req.RequestUri).Host=="127.0.0.1"&&!req.Proxy.IsBypassed(req.RequestUri),"Proxy binding");
+            Check(req.Method=="HEAD"&&!req.AllowAutoRedirect&&req.CookieContainer==null&&req.Credentials==null,"No cookies, credentials or redirects");
+        }
+        foreach(int bad in new[]{-1,3,200}){
+            bool rejected=false;try{ConnectionProbe.Host(bad);}catch(ArgumentOutOfRangeException){rejected=true;}
+            Check(rejected,"Unknown test host accepted");
+        }
+        bool cancelled=false;
+        try{ConnectionProbe.Trial(null,null,new CancellationToken(true));}
+        catch(OperationCanceledException){cancelled=true;}
+        Check(cancelled,"Cancellation before start");
+        Console.WriteLine("PASS  Explicit trial request, fixed HTTPS origins, no network settings or profile copies, cancellation");
+    }
+    // Synthetic session, with only a local blackhole. No system proxy, TUN or public connections.
+    static void Credentials(){
+        var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
+        int port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
+        BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        var s=new Session();
+        try{
+            var x=(Core)typeof(Session).GetField("x",flags).GetValue(s);
+            var secret=Guid.NewGuid().ToString("N");
+            x.Start(Core.Xray,Plans.Xray(new {protocol="blackhole"},port,secret));x.WaitPort(port);
+            typeof(Session).GetField("localPassword",flags).SetValue(s,secret);
+            typeof(Session).GetField("passwordVisible",flags).SetValue(s,true);
+            typeof(Session).GetField("localPort",flags).SetValue(s,port);
+            typeof(PanelUI).GetField("session",flags).SetValue(ui,s);
+            typeof(PanelUI).GetMethod("Refresh",flags).Invoke(ui,null);
+            Check(Part<Border>("Credentials").Visibility==Visibility.Visible,"Credentials missing");
+            var probe=s.PrepareProbe();
+            Check(probe.Proxy.GetProxy(probe.RequestUri).Port==port && !probe.Proxy.IsBypassed(probe.RequestUri),"Proxy bypass");
+            Check(probe.Method=="HEAD" && !probe.AllowAutoRedirect && probe.Credentials==null && probe.CookieContainer==null,"Probe privacy");
+            Check(probe.RequestUri.OriginalString=="https://github.com/" && probe.Proxy.Credentials.GetCredential(probe.RequestUri,"Basic").Password==secret,"Probe auth");
+            Click("ShowPass");Check(Part<TextBox>("SessionPass").Text==secret,"Reveal password");
+            typeof(PanelUI).GetField("hideAt",flags).SetValue(ui,DateTime.MinValue);
+            typeof(PanelUI).GetMethod("WatchSession",flags).Invoke(ui,null);
+            Check(Part<TextBox>("SessionPass").Text.Length==0,"Password exposure timeout");
+            Click("ShowPass");Click("Connect");
+            Check(Part<TextBox>("SessionPass").Text.Length==0 && s.LocalPassword=="","Password not cleared");
+            Check(Part<Button>("Probe").Visibility==Visibility.Visible && Part<Button>("Probe").IsEnabled && Part<Border>("Credentials").Visibility==Visibility.Collapsed,"Disconnected test control state");
+        }finally{s.Dispose();}
+        Console.WriteLine("PASS  Session password visibility, expiry, disconnect and explicit proxy-only probe");
+    }
+    [STAThread] public static int Main(){
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+        Store.Folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ui-data",Guid.NewGuid().ToString("N"));
+        try{
+            ui=new PanelUI(new Preferences());
+            Settings();Import();LaunchOptions();AppSelection();Trial();Credentials();
+            return 0;
+        }catch(Exception e){Console.WriteLine("FAIL  "+e);return 1;}
+        finally{
+            if(ui!=null)ui.W.Close();
+            string path=Store.FileOf("settings");
+            if(File.Exists(path))File.Delete(path);
+            if(Directory.Exists(Store.Folder)&&Directory.GetFileSystemEntries(Store.Folder).Length==0)Directory.Delete(Store.Folder,false);
+        }
+    }
+}
+}

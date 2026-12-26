@@ -1,0 +1,37 @@
+[
+  {
+    "name": "jdk.zip",
+    "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+    "sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2"
+  },
+  {
+    "name": "libxray.zip",
+    "url": "https://github.com/XTLS/libXray/releases/download/v26.12.22/libxray-android.zip",
+    "sha256": "7625550ef0fae72b5687caf4966bb85341fd0f040c70b51d1e3aadbaac300c00"
+  },
+  {
+    "name": "aapt2.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/aapt2/9.5.3-16666295/aapt2-9.5.3-16666295-windows.jar",
+    "sha256": "0cca28660dd8f8ac75c28023c14e929392e6d094ddac1564945d6ceca8fc6df8"
+  },
+  {
+    "name": "r8.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/r8/9.6.3/r8-9.6.3.jar",
+    "sha256": "1b6a1ae2e088c7821256c71e1e5df7b0d0b1e4ed397bede779bfe116754895ac"
+  },
+  {
+    "name": "apksig.jar",
+    "url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/9.5.3/apksig-9.5.3.jar",
+    "sha256": "7ae2e5980c77d853e3513074ee7c822bbdcdcde1668889d17faa7fe8bc8aa821"
+  },
+  {
+    "name": "public-android.jar",
+    "url": "https://android.googlesource.com/platform/prebuilts/sdk/+/refs/heads/main/35/public/android.jar?format=TEXT",
+    "sha256": "ee568219aa3754977207a8fd849fdbf3a299658dd26dd0907d39ca830587f8aa"
+  },
+  {
+    "name": "json.jar",
+    "url": "https://repo.maven.apache.org/maven2/org/json/json/20250517/json-20250517.jar",
+    "sha256": "3ea61b2a06e31edf1c91134fe9106b0ebb16628be169f3db75bc7a2b06b45796"
+  }
+]

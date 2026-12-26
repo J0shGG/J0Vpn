@@ -1,0 +1,12 @@
+J0Vpn for Android 0.3.0
+This build embeds the unmodified Android binding from XTLS/libXray v26.12.22.
+The library is built with Xray-core v26.12.22. The matching upstream source
+code and build instructions are available at these locations.
+
+https://github.com/XTLS/libXray/tree/v26.12.22
+https://github.com/XTLS/Xray-core/tree/v26.12.22
+https://github.com/XTLS/libXray/releases/tag/v26.12.22
+
+See libXray-LICENSE.txt (MIT) and Xray-core-LICENSE.txt (MPL 2.0) in this
+directory. Additional upstream dependencies are recorded in the corresponding
+go.mod and go.sum files and retain their original licenses.

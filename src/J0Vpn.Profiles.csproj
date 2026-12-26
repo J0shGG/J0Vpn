@@ -1,0 +1,12 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RootNamespace>J0Vpn</RootNamespace>
+    <AssemblyName>J0Vpn.Profiles</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Shared.cs" />
+    <Compile Include="Catalog.cs" />
+  </ItemGroup>
+</Project>
