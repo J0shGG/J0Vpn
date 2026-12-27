@@ -32,19 +32,20 @@ try {
     $files=$rootFiles+@(
         'src\App.cs','src\app.ico','src\ApplicationPicker.cs','src\Catalog.cs','src\ConnectionProbe.cs','src\EngineBundle.cs','src\EncryptedLookup.cs',
         'src\J0Vpn.Profiles.csproj','src\Launch.cs','src\Main.xaml','src\Messages.cs','src\PanelOptions.cs','src\Plans.cs',
-        'src\ProfilePanel.cs','src\ServerPicker.cs','src\Shared.cs','src\Startup.cs','src\Windows.cs',
+        'src\ProfilePanel.cs','src\ServerPicker.cs','src\Shared.cs','src\Startup.cs','src\Windows.cs','src\Transfer.cs',
         'src\UpdateFeed.cs','src\UpdateInstall.cs','src\UpdatePanel.cs',
-        'test\updatefeed.ps1','test\updateinstall.ps1','test\UpdateFeedTests.cs','test\UpdateInstallTests.cs',
+        'test\updatefeed.ps1','test\updateinstall.ps1','test\updatepanel.ps1','test\transfer.ps1',
+        'test\UpdateFeedTests.cs','test\UpdateInstallTests.cs','test\UpdatePanelTests.cs','test\TransferTests.cs',
         'test\CatalogTests.cs','test\FragmentTests.cs','test\ImportSafetyTests.cs','test\OptionsTests.cs','test\Portable.cs',
         'test\ProbeSafetyTests.cs','test\Protocols.cs','test\RealityLoopback.cs','test\RouteFailureTests.cs','test\SessionSafetyTests.cs',
         'test\StartupTests.cs','test\Tests.cs','test\UiTests.cs','test\VlessLoopback.cs',
-        'test\MobileTest.java','test\NotificationTest.java','test\ProfileTest.java',
+        'test\MobileTest.java','test\NotificationTest.java','test\ProfileTest.java','test\AndroidUpdateTest.java',
         'test\engines.ps1','test\standalone.ps1','test\portable.ps1','test\preview.ps1','test\run.ps1','test\safety.ps1','test\ui.ps1',
         'mobile\AndroidManifest.xml','mobile\ApkTool.java','mobile\BootReceiver.java','mobile\build.ps1','mobile\CoreEngine.java',
         'mobile\ic_launcher.xml','mobile\ic_stat.xml','mobile\libXray-LICENSE.txt','mobile\MainActivity.java','mobile\NetworkAccess.java',
         'mobile\NOTICE.txt','mobile\NotificationUi.java','mobile\PhoneUi.java','mobile\prepare.mjs','mobile\Profile.java',
         'mobile\ProfileVault.java','mobile\Settings.java','mobile\styles.xml','mobile\tools.json','mobile\TunnelConfig.java',
-        'mobile\VpnController.java','mobile\Xray-core-LICENSE.txt'
+        'mobile\TransferStats.java','mobile\UpdateChecker.java','mobile\VpnController.java','mobile\Xray-core-LICENSE.txt'
     )
     foreach($name in $files){
         $item=Get-Item -LiteralPath $name -Force

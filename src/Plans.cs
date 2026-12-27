@@ -57,12 +57,13 @@ public static class Plans {
     public static bool CanFragment(Server profile){
         return profile!=null && FragmentProfile(profile.Outbound(profile.Host))!=null;
     }
-    public static string Client(Server profile,string ip,int port,string password,Preferences p){
+    public static string Client(Server profile,string ip,int port,string password,Preferences p,int statsPort=0){
         int fragment=p.Fragment!=0 && CanFragment(profile)?p.Fragment:0;
-        return Xray(profile.Outbound(ip),port,password,p.Mode==0,fragment);
+        return Xray(profile.Outbound(ip),port,password,p.Mode==0,fragment,statsPort);
     }
-    public static string Xray(object outbound,int port,string password=null,bool udp=true,int fragment=0){
+    public static string Xray(object outbound,int port,string password=null,bool udp=true,int fragment=0,int statsPort=0){
         if(fragment<0 || fragment>2)throw new ArgumentOutOfRangeException("fragment");
+        if(statsPort!=0 && (statsPort<1024 || statsPort>65535 || statsPort==port))throw new ArgumentOutOfRangeException("statsPort");
         if(fragment!=0){
             var copy=FragmentProfile(outbound);
             if(copy==null)throw new Notice("Фрагментация TLS несовместима с этим профилем. Отключите её или выберите другой сервер.",
@@ -73,7 +74,17 @@ public static class Plans {
             outbound=copy;
         }
         object auth=password==null?(object)new {auth="noauth",udp=udp,ip="127.0.0.1"}:new {auth="password",accounts=new[]{new {user="j0vp",pass=password}},udp=udp,ip="127.0.0.1"};
-        return Codec.Write(new {log=new {loglevel="none"},inbounds=new[]{new {listen="127.0.0.1",port=port,protocol="socks",settings=auth}},outbounds=new[]{outbound}});
+        var local=new {listen="127.0.0.1",port=port,protocol="socks",tag="j0vp-session",settings=auth};
+        if(statsPort==0)return Codec.Write(new {log=new {loglevel="none"},inbounds=new[]{local},outbounds=new[]{outbound}});
+        // The API is a second loopback-only listener in this same Xray process.
+        // StatsService has no authentication facility; it exposes byte counters only.
+        var control=new {listen="127.0.0.1",port=statsPort,protocol="dokodemo-door",tag="j0vp-stats",
+            settings=new {address="127.0.0.1",port=statsPort,network="tcp"}};
+        return Codec.Write(new {log=new {loglevel="none"},stats=new {},
+            api=new {tag="api",services=new[]{"StatsService"}},
+            policy=new {system=new {statsInboundUplink=true,statsInboundDownlink=true}},
+            inbounds=new object[]{local,control},outbounds=new[]{outbound},
+            routing=new {rules=new[]{new {type="field",inboundTag=new[]{"j0vp-stats"},outboundTag="api"}}}});
     }
     public static string Tunnel(int port,string ip,int stack,int policy,IEnumerable<string> paths,string password=null,int dns=0,int mtu=1400){
         if(dns<0||dns>2)throw new ArgumentOutOfRangeException("dns");

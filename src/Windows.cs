@@ -126,7 +126,7 @@ static class Subscription {
         req.Timeout=12000;req.ReadWriteTimeout=12000;req.AllowAutoRedirect=false;
         req.MaximumResponseHeadersLength=32;req.KeepAlive=false;
         req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        req.UserAgent="J0Vpn/0.3.6 (Windows x64)";
+        req.UserAgent="J0Vpn/0.3.7 (Windows x64)";
         try{
             using(var timeout=new Timer(_=>req.Abort(),null,18000,Timeout.Infinite))
             using(var res=(HttpWebResponse)req.GetResponse()){
@@ -339,6 +339,54 @@ sealed class Core : IDisposable {
         throw new Notice("Ядро не запустилось. Проверьте профиль сервера и локальный порт.",
             "The engine did not start. Check the server profile and local port.");
     }
+    // One short-lived, unprivileged CLI query. No profile, credentials or keys are
+    // put on its command line. The job object also reaps it if J0Vpn terminates.
+    internal static string QueryStats(string executable,int port,CancellationToken cancel=default(CancellationToken)){
+        if(port<1024 || port>65535)throw new ArgumentOutOfRangeException("port");
+        IntPtr queryJob=CreateJobObject(IntPtr.Zero,null);
+        if(queryJob==IntPtr.Zero)throw new System.ComponentModel.Win32Exception();
+        Process query=null;
+        var data=Marshal.AllocHGlobal(144);
+        try{
+            Marshal.Copy(new byte[144],0,data,144);Marshal.WriteInt32(data,16,0x2000);
+            if(!SetInformationJobObject(queryJob,9,data,144))throw new System.ComponentModel.Win32Exception();
+            string args="api statsquery --server=127.0.0.1:"+port.ToString(System.Globalization.CultureInfo.InvariantCulture)+
+                " -timeout 1 -pattern inbound>>>j0vp-session>>>traffic>>>";
+            var info=new ProcessStartInfo(executable,args){
+                CreateNoWindow=true,UseShellExecute=false,WorkingDirectory=Environment.SystemDirectory,
+                RedirectStandardError=true,RedirectStandardOutput=true};
+            info.EnvironmentVariables.Clear();
+            foreach(string name in new[]{"SystemRoot","WINDIR","SystemDrive","TEMP","TMP","USERPROFILE","LOCALAPPDATA","APPDATA","ProgramData"}){
+                string value=Environment.GetEnvironmentVariable(name);
+                if(!String.IsNullOrEmpty(value))info.EnvironmentVariables[name]=value;
+            }
+            info.EnvironmentVariables["PATH"]=Environment.SystemDirectory;
+            query=Process.Start(info);
+            if(!AssignProcessToJobObject(queryJob,query.Handle))throw new System.ComponentModel.Win32Exception();
+            var output=new StringBuilder();var error=new StringBuilder();bool overflow=false;
+            query.OutputDataReceived+=(s,e)=>{if(e.Data==null)return;lock(output){if(output.Length<65536)output.AppendLine(e.Data);else overflow=true;}};
+            query.ErrorDataReceived+=(s,e)=>{if(e.Data==null)return;lock(error){if(error.Length<8192)error.AppendLine(e.Data);}};
+            query.BeginOutputReadLine();query.BeginErrorReadLine();
+            using(cancel.Register(()=>{try{if(!query.HasExited)query.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}})){
+                if(!query.WaitForExit(2500)){
+                    try{query.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+                    query.WaitForExit(1000);
+                    throw new IOException("Xray stats query timed out.");
+                }
+            }
+            query.WaitForExit();
+            cancel.ThrowIfCancellationRequested();
+            if(query.ExitCode!=0 || overflow)throw new IOException("Xray stats query failed.");
+            return output.ToString();
+        }finally{
+            Marshal.FreeHGlobal(data);
+            if(query!=null){
+                try{if(!query.HasExited){query.Kill();query.WaitForExit(1000);}}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+                query.Dispose();
+            }
+            CloseHandle(queryJob);
+        }
+    }
     public void Dispose(){
         if(job!=IntPtr.Zero){CloseHandle(job);job=IntPtr.Zero;}
         if(proc!=null){
@@ -483,7 +531,7 @@ sealed class Session : IDisposable {
     Tunnel tun;
     bool proxy;
     string endpoint;
-    int localPort;
+    int localPort,statsPort;
     bool passwordVisible;
     string localPassword="";
     // Neither property attempts to verify connectivity to the remote server.
@@ -510,6 +558,26 @@ sealed class Session : IDisposable {
             return Convert.ToBase64String(nonce).TrimEnd('=').Replace('+','-').Replace('/','_');
         }finally{Array.Clear(nonce,0,nonce.Length);}
     }
+    static int FreeStatsPort(int proxyPort){
+        for(int i=0;i<16;i++){
+            var listener=new TcpListener(IPAddress.Loopback,0);
+            try{
+                listener.ExclusiveAddressUse=true;listener.Start();
+                int port=((IPEndPoint)listener.LocalEndpoint).Port;
+                if(port!=proxyPort)return port;
+            }finally{listener.Stop();}
+        }
+        throw new Notice("Не удалось выделить порт статистики.","No local statistics port is available.");
+    }
+    internal string SampleTransfer(CancellationToken cancel=default(CancellationToken)){
+        cancel.ThrowIfCancellationRequested();
+        if(statsPort==0 || !Alive || !x.OwnsListener(statsPort))throw new InvalidOperationException("No live Xray stats endpoint.");
+        string json=Core.QueryStats(Core.Xray,statsPort,cancel);
+        // Never accept a response from a replacement listener after a core exit.
+        cancel.ThrowIfCancellationRequested();
+        if(!Alive || !x.OwnsListener(statsPort))throw new InvalidOperationException("Xray stats endpoint changed.");
+        return json;
+    }
     public void Start(Preferences p,Server server){
         if(tun!=null || proxy || x.Alive)throw new InvalidOperationException();
         if(p.Mode<0 || p.Mode>3 || p.Port<1024 || p.Port>65535)
@@ -522,8 +590,10 @@ sealed class Session : IDisposable {
         var address=NetworkTarget.Resolve(server.Host,p.Family,p.Lookup);
         string password=(p.Mode==0 || p.Mode==3)?Password():null;
         try{
-            x.Start(Core.Xray,Plans.Client(server,address.ToString(),p.Port,password,p));
+            statsPort=FreeStatsPort(p.Port);
+            x.Start(Core.Xray,Plans.Client(server,address.ToString(),p.Port,password,p,statsPort));
             x.WaitPort(p.Port);
+            x.WaitPort(statsPort);
             endpoint="127.0.0.1:"+p.Port;
             if(p.Mode==1){
                 ProxyState.Enable(endpoint);proxy=true;
@@ -537,7 +607,7 @@ sealed class Session : IDisposable {
         }
     }
     public void Dispose(){
-        RemoteAddress=null;localPassword="";localPort=0;passwordVisible=false;
+        RemoteAddress=null;localPassword="";localPort=0;statsPort=0;passwordVisible=false;
         try{
             if(proxy){ProxyState.Restore();proxy=false;}
         }finally{

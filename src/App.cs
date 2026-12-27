@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("J0Vpn")]
 [assembly: AssemblyDescription("VPN and proxy client for Windows")]
 [assembly: AssemblyProduct("J0Vpn")]
-[assembly: AssemblyVersion("0.3.6.0")]
-[assembly: AssemblyFileVersion("0.3.6.0")]
+[assembly: AssemblyVersion("0.3.7.0")]
+[assembly: AssemblyFileVersion("0.3.7.0")]
 
 namespace J0Vpn {
 class App {
@@ -59,6 +59,7 @@ public partial class PanelUI {
     Preferences p;
     List<Server> servers=new List<Server>();
     Session session;
+    readonly TransferMonitor transfer=new TransferMonitor();
     Stopwatch elapsed=new Stopwatch();
     bool loading,busy;
     DispatcherTimer timer=new DispatcherTimer();
@@ -143,7 +144,7 @@ public partial class PanelUI {
             }
             timer.Stop();Stop();
         };
-        timer.Interval=TimeSpan.FromSeconds(1);timer.Tick+=(o,e)=>{WatchSession();TryInstallUpdate();};
+        timer.Interval=TimeSpan.FromSeconds(1);timer.Tick+=(o,e)=>{WatchSession();RefreshTransfer();TryInstallUpdate();};
         timer.Start();
     }
     void SetLevel(bool advanced){
@@ -213,6 +214,7 @@ public partial class PanelUI {
         L("Location").Text=has?servers[p.Selected].Name:T("Сервер не выбран","No server selected");
         L("Detail").Text=!p.Advanced?(p.Mode==0?"VPN":T("Прокси","Proxy")):has?servers[p.Selected].Protocol.ToUpperInvariant()+"  /  "+servers[p.Selected].Transport.ToUpperInvariant()+"  /  "+servers[p.Selected].Security.ToUpperInvariant():T("Подписка или ссылка","Subscription or link");
         NetworkState(active,has);
+        RefreshTransfer();
         B("LaunchOptions").IsEnabled=!busy;
         RefreshTray();
         var list=Get<ListBox>("Apps");list.Items.Clear();
@@ -234,6 +236,13 @@ public partial class PanelUI {
             T("Локальный прокси для отдельных программ. Адрес ","Local proxy for individual apps. Address ")+
                 "127.0.0.1:"+p.Port+(p.Mode==3?T(". Пароль появится после подключения.",". A password is shown after connecting."):T(". Без пароля.",". No password."));
         L("Explain").Text=explanation+(p.Mode==0?T(" DNS через VPN для всех — "," DNS via VPN for all apps — ")+ResolverNames[p.Dns]+".":"");
+    }
+    void RefreshTransfer(){
+        var rate=session==null?TransferRate.Unavailable:transfer.Sample();
+        string rx=rate.Available?rate.RxText(p.English):session==null?TransferFormat.Rate(0,p.English):"—";
+        string tx=rate.Available?rate.TxText(p.English):session==null?TransferFormat.Rate(0,p.English):"—";
+        L("Speed").Text="↓ "+rx+"   ↑ "+tx;
+        L("Speed").ToolTip=T("Скорость данных через J0Vpn без учёта служебных сетевых заголовков. Прямой трафик исключений не учитывается.","Data rate through J0Vpn, excluding protocol overhead. Direct traffic from exclusions is not counted.");
     }
     void ChooseApps(){
         var dialog=new OpenFileDialog{Title=T("Выберите приложения","Select apps"),Filter=T("Программы","Applications")+" (*.exe)|*.exe",Multiselect=true};
@@ -312,7 +321,7 @@ public partial class PanelUI {
         try{
             await Task.Run(()=>next.Start(p,servers[p.Selected]));
             if(!next.Alive&&!next.TunnelHeld)throw new Notice("Сеанс прерван при запуске.","Session stopped during startup.");
-            session=next;held=next.TunnelHeld;elapsed.Restart();if(held)elapsed.Stop();Hint();
+            transfer.Start(next);session=next;held=next.TunnelHeld;elapsed.Restart();if(held)elapsed.Stop();Hint();
         }catch(Exception ex){try{next.Dispose();}finally{Fail(ex);}}
         finally{FinishOperation();}
     }
@@ -321,7 +330,7 @@ public partial class PanelUI {
         if(exiting)W.Close();else Refresh();
     }
     public void Stop(){
-        CancelProbe();HidePassword();held=false;
+        transfer.Stop();CancelProbe();HidePassword();held=false;
         var prev=session;session=null;elapsed.Stop();
         if(prev!=null)prev.Dispose();
     }

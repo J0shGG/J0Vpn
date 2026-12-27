@@ -1,8 +1,8 @@
 # J0Vpn
 
-**Windows x64 0.3.6 · Android 9+ ARM64 0.3.6 · Русский / English**
+**Windows x64 0.3.7 · Android 9+ ARM64 0.3.7 · Русский / English**
 
-[Android APK](J0Vpn-0.3.6-arm64-v8a.apk) · [Windows EXE](J0Vpn.exe) · [Исходники и тесты](J0Vpn-0.3.6.zip) · [SHA-256](SHA256SUMS.txt) · [Безопасность](SECURITY.md)
+[Android APK](J0Vpn-0.3.7-arm64-v8a.apk) · [Windows EXE](J0Vpn.exe) · [Исходники и тесты](J0Vpn-0.3.7.zip) · [SHA-256](SHA256SUMS.txt) · [Безопасность](SECURITY.md)
 
 J0Vpn подключает устройство к серверу из вашей подписки или отдельной ссылки. Можно выбрать все приложения, только нужные программы или исключения. На обеих платформах можно выбрать VPN или прокси. Нужен совместимый сервер. Это тестовая версия без системной блокировки трафика при обрыве VPN.
 
@@ -58,11 +58,15 @@ J0Vpn подключает устройство к серверу из ваше�
 - **Отключить** останавливает VPN или прокси и оставляет приложение в трее.
 - **Открыть** возвращает окно. **Выйти** останавливает соединение и закрывает J0Vpn.
 
+### Скорость передачи
+
+Во время соединения под таймером отображаются скорости приёма **↓** и передачи **↑**. На Windows используются счётчики полезного трафика текущего сеанса Xray без сетевых заголовков; прямые маршруты исключений не учитываются. На Android скорость рассчитывается по сетевым счётчикам UID приложения J0Vpn. Это не замер пропускной способности канала и не общая статистика всего компьютера.
+
 ### Обновления Windows
 
 При запуске J0Vpn в фоне проверяет наличие новой версии на GitHub. Статус виден в разделе **Продвинутый → Запуск**. Кнопка **Обновить** в главном окне обновляет только список серверов подписки.
 
-Если доступна новая версия, J0Vpn проверит подпись описания выпуска и контрольную сумму EXE. Для установки отключите VPN или прокси, завершите проверку пинга и закройте диалоги приложения. Если редактировали порт, укажите допустимое значение и выйдите из поля ввода. J0Vpn заменит EXE и перезапустится автоматически. Если новая версия завершится до подтверждения запуска, установщик попытается восстановить предыдущую.
+Если доступна новая версия, J0Vpn покажет её номер и предложит **Обновить** или **Позже**. До нажатия **Обновить** EXE не скачивается. **Позже** откладывает предложение до следующего запуска. После согласия клиент проверит подпись описания выпуска и контрольную сумму EXE. Для установки отключите VPN или прокси, завершите проверку пинга и закройте диалоги приложения. Если редактировали порт, укажите допустимое значение и выйдите из поля ввода. J0Vpn заменит EXE и перезапустится автоматически. Если новая версия завершится до подтверждения запуска, установщик попытается восстановить предыдущую.
 
 Сохраните имя `J0Vpn.exe` и используйте постоянную папку на локальном диске, где ваша учётная запись может менять файлы без прав администратора. Проверка обращается к публичному репозиторию `J0shGG/J0Vpn` на `raw.githubusercontent.com`. Вход в GitHub не требуется. Если GitHub недоступен, останется текущая версия. [Как устроена проверка](SECURITY.md#обновления-windows).
 
@@ -109,7 +113,9 @@ J0Vpn подключает устройство к серверу из ваше�
 .\test\standalone.ps1
 .\test\run.ps1
 .\test\ui.ps1
+.\test\transfer.ps1
 .\test\updatefeed.ps1
+.\test\updatepanel.ps1
 .\test\updateinstall.ps1
 .\test\safety.ps1
 .\test\portable.ps1
@@ -122,8 +128,8 @@ J0Vpn подключает устройство к серверу из ваше�
 Для подписанного обновления нужен исходный ключ проекта в контейнере Windows CSP текущего пользователя. Закрытый ключ остаётся на компьютере издателя. Соберите EXE и APK, запустите тесты и укажите новую папку выпуска и путь к отдельному свежему клону репозитория.
 
 ```powershell
-.\package.ps1 -SignUpdate -Destination .\dist\0.3.6
-.\publish.ps1 -ReleaseDir .\dist\0.3.6 -RepositoryDir C:\Projects\J0Vpn
+.\package.ps1 -SignUpdate -Destination .\dist\0.3.7
+.\publish.ps1 -ReleaseDir .\dist\0.3.7 -RepositoryDir C:\Projects\J0Vpn
 ```
 
 Сначала проверьте список изменений. Без `-Push` скрипт не создаёт коммит и не отправляет файлы. Для публикации повторите команду `publish.ps1` с параметром `-Push`. В ветке `main` останется только последний ZIP исходников. Предыдущие версии сохранятся в истории Git.
@@ -138,4 +144,4 @@ Run **J0Vpn.exe** on Windows x64 and select **EN**. The standalone EXE includes 
 
 Open **Advanced → Startup** to enable launch at sign-in, tray mode and optional auto-connect. Closing the window keeps the connection active. Right-click the tray icon to **Check ping**, **Disconnect**, **Open** the window or **Exit**.
 
-Windows checks GitHub for signed updates at startup. Check the status in **Advanced → Startup**. Keep the name `J0Vpn.exe` in a writable folder on a local drive. Updates install automatically once disconnected and all dialogs are closed. The app restarts after installation.
+Windows checks GitHub for signed updates at startup and shows the available version. Select **Update** to download it or **Later** to postpone until the next launch. No EXE is downloaded before consent. Check the status in **Advanced → Startup**. Keep the name `J0Vpn.exe` in a writable folder on a local drive. After consent, the update installs once disconnected and all dialogs are closed. The app restarts after installation. RX/TX rates are shown below the session timer on both platforms.

@@ -34,6 +34,7 @@ static class UiTests {
         }
     }
     static void Settings(){
+        Check(Part<TextBlock>("Speed")!=null&&Part<TextBlock>("Speed").Text.Contains("0"),"Initial transfer rate");
         Check(Part<RadioButton>("Simple").IsChecked==true&&Part<Button>("Network").Visibility==Visibility.Collapsed,"Simple default");
         Part<RadioButton>("QuickProxy").IsChecked=true;
         Check(Store.Load<Preferences>("settings").Mode==1,"Quick system proxy");

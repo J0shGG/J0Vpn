@@ -4,6 +4,7 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.TrafficStats;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
@@ -30,6 +31,7 @@ public final class VpnController extends VpnService {
     static volatile boolean proxyMode;
     static volatile String proxyPassword = "";
     public static volatile long since = 0;
+    public static volatile long rxSpeed = 0, txSpeed = 0;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ScheduledThreadPoolExecutor WORK = new ScheduledThreadPoolExecutor(1, r -> {
@@ -51,7 +53,8 @@ public final class VpnController extends VpnService {
     private boolean icmp, foreground, ended;
     private int transition = -1;
     private volatile long generation;
-    private ScheduledFuture<?> timer;
+    private ScheduledFuture<?> timer, transferTimer;
+    private TransferStats.Meter transferMeter = new TransferStats.Meter();
     // Never access this field from a notification callback or the main thread.
     private CoreEngine engine;
     private final Runnable pausedCheck = this::checkPausedVisibility;
@@ -96,6 +99,7 @@ public final class VpnController extends VpnService {
             sessionProfile = null;
         }
         ping = -1;
+        if (next != UP) rxSpeed = txSpeed = 0;
         since = next == UP ? SystemClock.elapsedRealtime() : 0;
         if (next != UP && next != PAUSED) currentName = "";
         message = status;
@@ -189,6 +193,8 @@ public final class VpnController extends VpnService {
                 proxyPassword = password;
                 publish(UP, "");
                 updateNotification();
+                transferMeter = new TransferStats.Meter();
+                transferTimer = WORK.scheduleWithFixedDelay(() -> sampleTransfer(token), 0, 1, TimeUnit.SECONDS);
                 timer = WORK.scheduleWithFixedDelay(() -> measure(token), 0, 30, TimeUnit.SECONDS);
             });
         } catch (Exception | LinkageError failure) {
@@ -228,6 +234,27 @@ public final class VpnController extends VpnService {
         });
     }
 
+    private void sampleTransfer(long token) {
+        if (generation != token || engine == null) return;
+        long[] value = {0, 0};
+        try {
+            // These are this app's network counters, not per-tunnel or per-profile totals.
+            // A fresh Meter for every UP session excludes traffic before that session.
+            int uid = android.os.Process.myUid();
+            long rx = TrafficStats.getUidRxBytes(uid), tx = TrafficStats.getUidTxBytes(uid);
+            if (rx >= 0 && tx >= 0) value = transferMeter.sample(rx, tx, SystemClock.elapsedRealtime());
+            else transferMeter.reset();
+        } catch (Exception | LinkageError unavailable) {
+            transferMeter.reset();
+        }
+        final long[] rate = value;
+        MAIN.post(() -> {
+            if (!current(token) || state != UP) return;
+            rxSpeed = rate[0];
+            txSpeed = rate[1];
+        });
+    }
+
     private boolean current(long token) {
         return owner == this && !ended && token == generation;
     }
@@ -253,6 +280,11 @@ public final class VpnController extends VpnService {
             timer.cancel(false);
             timer = null;
         }
+        if (transferTimer != null) {
+            transferTimer.cancel(false);
+            transferTimer = null;
+        }
+        transferMeter.reset();
     }
 
     // Always queued after any in-flight start or latency call. A new generation

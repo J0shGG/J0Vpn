@@ -67,15 +67,15 @@ function Get-J0VpnLayout {
     if ($Name -iin @(
         'engines.ps1', 'GPL-3.0.txt', 'THIRD-PARTY.txt', '.gitignore', 'build.ps1', 'package.ps1', 'preview.png', 'servers.png', 'phone.png',
         'README.md', 'MOBILE.md', 'SECURITY.md', 'TESTING.md', 'publish.ps1', 'sign-update.ps1',
-        'test/updatefeed.ps1', 'test/updateinstall.ps1',
+        'test/updatefeed.ps1', 'test/updateinstall.ps1', 'test/updatepanel.ps1', 'test/transfer.ps1',
         'src/app.ico', 'src/Main.xaml', 'src/J0Vpn.Profiles.csproj',
         'mobile/AndroidManifest.xml', 'mobile/ic_launcher.xml', 'mobile/ic_stat.xml', 'mobile/styles.xml',
         'mobile/libXray-LICENSE.txt', 'mobile/NOTICE.txt', 'mobile/Xray-core-LICENSE.txt',
         'mobile/build.ps1', 'mobile/prepare.mjs', 'mobile/tools.json',
         'mobile/ApkTool.java', 'mobile/BootReceiver.java', 'mobile/CoreEngine.java', 'mobile/MainActivity.java',
         'mobile/NetworkAccess.java', 'mobile/NotificationUi.java', 'mobile/PhoneUi.java', 'mobile/Profile.java',
-        'mobile/ProfileVault.java', 'mobile/Settings.java', 'mobile/TunnelConfig.java', 'mobile/VpnController.java',
-        'test/MobileTest.java', 'test/NotificationTest.java', 'test/ProfileTest.java',
+        'mobile/ProfileVault.java', 'mobile/Settings.java', 'mobile/TransferStats.java', 'mobile/TunnelConfig.java', 'mobile/UpdateChecker.java', 'mobile/VpnController.java',
+        'test/AndroidUpdateTest.java', 'test/MobileTest.java', 'test/NotificationTest.java', 'test/ProfileTest.java',
         'test/engines.ps1', 'test/standalone.ps1', 'test/portable.ps1', 'test/preview.ps1', 'test/run.ps1', 'test/safety.ps1', 'test/ui.ps1'
     )) { return 'project' }
     if ($Name -imatch '\A(src|test)/[a-z][a-z0-9_]*\.cs\z') { return 'project' }

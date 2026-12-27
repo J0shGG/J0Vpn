@@ -16,7 +16,7 @@ $identity=[IO.Path]::GetFullPath($SigningDir)
 if($identity.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or $identity -eq $root -or $identity.StartsWith('\\')){
     throw 'Keep the private signing key in a separate local folder outside the project.'
 }
-if(!$Destination){$Destination=Join-Path $root "bin\J0Vpn-0.3.6-$Abi.apk"}
+if(!$Destination){$Destination=Join-Path $root "bin\J0Vpn-0.3.7-$Abi.apk"}
 $apk=[IO.Path]::GetFullPath($Destination)
 if(!($apk.EndsWith('.apk',[StringComparison]::OrdinalIgnoreCase))){throw 'Use an .apk filename'}
 $work=Join-Path $env:TEMP ('J0Vpn-android-'+[guid]::NewGuid().ToString('N'))
@@ -68,13 +68,13 @@ try{
     Test-J0VpnBuildExit 'Compiling Android resources'
     & $aapt link -o "$work\base.apk" -I $android -A "$work\assets" --manifest "$PSScriptRoot\AndroidManifest.xml" --java "$work\generated" --min-sdk-version 28 --target-sdk-version 35 "$work\resources.zip"
     Test-J0VpnBuildExit 'Linking Android resources'
-    $source=@('BootReceiver','CoreEngine','MainActivity','NetworkAccess','NotificationUi','PhoneUi','Profile','ProfileVault','Settings','TunnelConfig','VpnController') | ForEach-Object {"$PSScriptRoot\$_.java"}
+    $source=@('BootReceiver','CoreEngine','MainActivity','NetworkAccess','NotificationUi','PhoneUi','Profile','ProfileVault','Settings','TransferStats','TunnelConfig','UpdateChecker','VpnController') | ForEach-Object {"$PSScriptRoot\$_.java"}
     & "$jdk\javac.exe" -Xlint:-options --release 8 -encoding UTF-8 -cp "$android;$work\aar\classes.jar" -d "$work\classes" "$work\generated\app\j0vpn\R.java" $source
     Test-J0VpnBuildExit 'Compiling Android app'
-    $testFiles=@("$root\test\ProfileTest.java","$root\test\MobileTest.java")
+    $testFiles=@("$root\test\ProfileTest.java","$root\test\MobileTest.java","$root\test\AndroidUpdateTest.java")
     & "$jdk\javac.exe" -Xlint:-options --release 8 -encoding UTF-8 -cp "$tools\json.jar;$work\classes;$android" -d "$work\tests" $testFiles
     Test-J0VpnBuildExit 'Compiling offline Android tests'
-    foreach($test in 'ProfileTest','MobileTest'){
+    foreach($test in 'ProfileTest','MobileTest','AndroidUpdateTest'){
         & "$jdk\java.exe" "-Dfile.encoding=UTF-8" -cp "$tools\json.jar;$work\classes;$work\tests;$android" "app.j0vpn.$test"
         Test-J0VpnBuildExit $test
     }

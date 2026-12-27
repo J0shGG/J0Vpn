@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
+import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
@@ -59,8 +60,14 @@ public final class MainActivity extends Activity {
     // Keep storage and network operations ordered across activity recreation.
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private static final ExecutorService PINGS=Executors.newFixedThreadPool(4);
+    private static final ExecutorService UPDATES=Executors.newSingleThreadExecutor();
     private final java.util.Map<String,Integer> latencies=new java.util.HashMap<>();
     java.util.function.ToIntFunction<Profile> measureLatency=CoreEngine::probe;
+    interface UpdateFetcher {UpdateChecker.Release fetch(String current) throws Exception;}
+    static volatile UpdateFetcher updateFetcher=UpdateChecker::fetch;
+    static volatile UpdateChecker.Release pendingUpdate;
+    static boolean updateRequested;
+    static String updateOffered="";
     private static String target(Profile p){
         return p.host+"|"+p.port+("hysteria2".equals(p.protocol)?"|icmp":"|tcp");
     }
@@ -84,7 +91,7 @@ public final class MainActivity extends Activity {
     private TextView scope,password;
     private long revealUntil;
     private Button addServer,lang,connect,pause,refresh,manage;
-    private TextView status,timer,endpoint,detail,note,warnings;
+    private TextView status,timer,transfer,endpoint,detail,note,warnings;
     private PhoneUi.Power power;
     private PhoneUi.Setting server,rule,applications,dnsRow,mtuRow,fragmentRow,bootRow;
     private boolean startOnBoot;
@@ -123,6 +130,7 @@ public final class MainActivity extends Activity {
         busy=true;
         build();
         load();
+        checkForUpdate();
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);
@@ -190,6 +198,36 @@ public final class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void checkForUpdate(){
+        if(updateRequested)return;
+        updateRequested=true;
+        final String current;
+        try{current=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}
+        catch(Exception unavailable){return;}
+        final UpdateFetcher fetcher=updateFetcher;
+        UPDATES.execute(()->{
+            UpdateChecker.Release found=null;
+            try{found=fetcher.fetch(current);}catch(Exception|LinkageError ignored){}
+            if(found!=null)pendingUpdate=found;
+            main.post(()->{if(alive())offerUpdate();});
+        });
+    }
+    private void offerUpdate(){
+        final UpdateChecker.Release release=pendingUpdate;
+        if(release==null || busy || !visible || !alive() || current!=null || release.tag.equals(updateOffered))return;
+        updateOffered=release.tag;
+        PhoneUi.Sheet sheet=ui.new Sheet(tr("Доступна версия "+release.version,"Version "+release.version+" available"));
+        ui.add(sheet.body,ui.text(tr("Новая версия J0Vpn доступна на GitHub. Открыть страницу релиза в браузере? APK не скачивается автоматически.",
+                "A new J0Vpn release is available on GitHub. Open its release page in a browser? The APK is not downloaded automatically."),15,GRAY,false),14);
+        sheet.action(tr("Позже","Later"),false,sheet::close);
+        sheet.action(tr("Обновить","Update"),true,()->{
+            sheet.close();
+            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(release.page)).addCategory(Intent.CATEGORY_BROWSABLE));}
+            catch(RuntimeException unavailable){popup(tr("Не удалось открыть браузер.","Could not open a browser."));}
+        });
+        show(sheet);
     }
 
     private interface Edit {int apply(Settings next) throws Exception;}
@@ -285,6 +323,8 @@ public final class MainActivity extends Activity {
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         timer=central(hero,"00:00:00",14,GRAY,false,6);
         timer.setTypeface(android.graphics.Typeface.MONOSPACE);
+        transfer=central(hero,"",13,GRAY,false,6);
+        transfer.setTypeface(android.graphics.Typeface.MONOSPACE);
         power=new PhoneUi.Power(this,()->{if(state==PAUSED)pauseOrResume();else toggle();});
         int size=ui.dp(212);
         LinearLayout.LayoutParams circle=new LinearLayout.LayoutParams(size,size);
@@ -334,7 +374,7 @@ public final class MainActivity extends Activity {
         ui.line(vpnFields);
         fragmentRow=setting(preferences,tr("Фрагментация TLS","TLS fragmentation"),this::chooseFragment);
         bootRow=ui.add(ui.panel(board),ui.new Setting(tr("Автозапуск VPN","VPN startup"),this::chooseStartup),0);
-        central(board,"J0Vpn  ·  0.3.6",12,0xff999999,false,17);
+        central(board,"J0Vpn  ·  0.3.7",12,0xff999999,false,17);
         ui.install(scroll);update();
     }
     private static void set(TextView target,String value){
@@ -368,6 +408,10 @@ public final class MainActivity extends Activity {
         String elapsed=String.format(Locale.ROOT,"%02d:%02d:%02d",seconds/3600,seconds%3600/60,seconds%60);
         String kind=has && "hysteria2".equalsIgnoreCase(p.protocol)?"ICMP":"TCP";
         set(timer,elapsed+(now==UP?"  ·  "+tr("Пинг ","Ping ")+kind+" "+(ping>=0?ping+tr(" мс"," ms"):"—"):""));
+        String speed=now==UP?TransferStats.label(rxSpeed,txSpeed,english):"";
+        set(transfer,speed);
+        transfer.setContentDescription(now==UP?tr("Сетевой трафик приложения: ","App network traffic: ")+speed:"");
+        display(transfer,now==UP);
         set(endpoint,live && !TextUtils.isEmpty(currentName)?currentName:
                 has?p.name:tr("Сервер не выбран","No server selected"));
         String mode=(live?proxyMode:config!=null && config.proxy)?tr("Прокси","Proxy"):"VPN";
@@ -407,6 +451,7 @@ public final class MainActivity extends Activity {
             set(password,proxyPassword);display(password,true);
         }
         set(reveal,revealUntil==0?tr("Показать пароль","Show password"):tr("Скрыть пароль","Hide password"));
+        offerUpdate();
         if(config==null)return;
         for(View control:new View[]{server,manage,refresh,rule,applications,dnsRow,mtuRow,simple,advanced,vpn,proxy})ui.enable(control,edit);
         highlight(simple,!config.advanced);highlight(advanced,config.advanced);

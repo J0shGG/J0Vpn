@@ -31,7 +31,9 @@ public class NotificationTest {
     @Before public void before() {
         app=RuntimeEnvironment.getApplication();
         proxyMode=false;proxyPassword="";
-        state=OFF; ping=-1; currentName=""; message="";
+        state=OFF; ping=-1; currentName=""; message="";rxSpeed=txSpeed=0;
+        MainActivity.updateFetcher=current->null;
+        MainActivity.pendingUpdate=null;MainActivity.updateRequested=false;MainActivity.updateOffered="";
         MemoryVault.contents=null;
     }
     private static String body(Notification n){return n.extras.getCharSequence(Notification.EXTRA_TEXT).toString();}
@@ -194,14 +196,17 @@ public class NotificationTest {
             assertFalse(Settings.load(app).english);
             snapshot(a,"ru");
             shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS);NotificationUi.channel(app,false);
-            state=UP;ping=42;currentName="Local";since=SystemClock.elapsedRealtime();
+            state=UP;ping=42;currentName="Local";since=SystemClock.elapsedRealtime();rxSpeed=1234;txSpeed=5678;
             shadowOf(Looper.getMainLooper()).idleFor(1100,TimeUnit.MILLISECONDS);
             assertTrue(((TextView)field(a,"timer")).getText().toString().contains("42 мс"));
+            String speed=((TextView)field(a,"transfer")).getText().toString();
+            assertTrue(speed.contains("1,2 КБ/с") && speed.contains("5,7 КБ/с"));
             assertEquals("Пауза",((Button)field(a,"pause")).getText().toString());
             snapshot(a,"active");
             state=PAUSED;
             shadowOf(Looper.getMainLooper()).idleFor(1100,TimeUnit.MILLISECONDS);
             assertEquals("Продолжить",((Button)field(a,"pause")).getText().toString());
+            assertEquals(android.view.View.GONE,((TextView)field(a,"transfer")).getVisibility());
         }
     }
     private static void press(MainActivity activity,String name,String text) throws Exception {
@@ -315,6 +320,65 @@ public class NotificationTest {
             assertTrue(dialog.isShowing());
             assertNull(shadowOf(app).getNextStartedService());
             dialog.dismiss();
+        }
+    }
+    @Test public void updateOfferOpensHttpsReleaseOnce() throws Exception {
+        // Raw-resource Robolectric setup does not populate manifest versionName.
+        shadowOf(app.getPackageManager()).getInternalMutablePackageInfo(app.getPackageName()).versionName="0.0.0";
+        Settings s=new Settings();s.english=true;s.save(app);
+        java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger();
+        MainActivity.updateFetcher=current->{
+            assertEquals(0,UpdateChecker.compare(current,current));checks.incrementAndGet();
+            return new UpdateChecker.Release("9.8.7","android-v9.8.7");
+        };
+        try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=controller.get();waitEditing(a);
+            for(int i=0;i<200 && field(a,"current")==null;i++){
+                shadowOf(Looper.getMainLooper()).idle();Thread.sleep(10);
+            }
+            Dialog dialog=(Dialog)field(a,"current");
+            assertNotNull("version="+app.getPackageManager().getPackageInfo(app.getPackageName(),0).versionName+", checks="+checks.get()+", pending="+MainActivity.pendingUpdate+", busy="+field(a,"busy")+", visible="+field(a,"visible"),dialog);
+            assertTrue(dialog.isShowing());
+            Button update=action(dialog,"Update");assertNotNull(update);
+            assertTrue(update.performClick());shadowOf(Looper.getMainLooper()).idle();
+            Intent opened=shadowOf(a).getNextStartedActivity();
+            assertNotNull(opened);assertEquals(Intent.ACTION_VIEW,opened.getAction());
+            assertEquals("https",opened.getData().getScheme());
+            assertEquals("https://github.com/J0shGG/J0Vpn/releases/tag/android-v9.8.7",opened.getDataString());
+            assertNull(shadowOf(app).getNextStartedService());
+            assertEquals(1,checks.get());
+        }
+        try(ActivityController<MainActivity> recreated=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=recreated.get();waitEditing(a);shadowOf(Looper.getMainLooper()).idle();
+            assertNull(field(a,"current"));assertEquals(1,checks.get());
+        }
+    }
+    @Test public void pendingUpdateWaitsForBusyAndNotDestroyed() throws Exception {
+        Settings s=new Settings();s.english=true;s.save(app);
+        UpdateChecker.Release release=new UpdateChecker.Release("9.8.7","android-v9.8.7");
+        MainActivity.updateRequested=true;
+        try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=controller.get();waitEditing(a);
+            Field busy=MainActivity.class.getDeclaredField("busy");busy.setAccessible(true);busy.setBoolean(a,true);
+            MainActivity.pendingUpdate=release;
+            shadowOf(Looper.getMainLooper()).idleFor(1,TimeUnit.SECONDS);
+            assertTrue((Boolean)field(a,"busy"));assertNull(field(a,"current"));
+            busy.setBoolean(a,false);
+            shadowOf(Looper.getMainLooper()).idleFor(1,TimeUnit.SECONDS);
+            Dialog dialog=(Dialog)field(a,"current");
+            assertNotNull(dialog);assertTrue(dialog.isShowing());
+        }
+        MainActivity.pendingUpdate=null;MainActivity.updateOffered="";MainActivity.updateRequested=false;
+        java.util.concurrent.atomic.AtomicInteger checks=new java.util.concurrent.atomic.AtomicInteger();
+        MainActivity.updateFetcher=current->{checks.incrementAndGet();return release;};
+        try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=controller.get();
+            controller.pause().destroy();
+            for(int i=0;i<200 && checks.get()==0;i++){
+                Thread.sleep(10);shadowOf(Looper.getMainLooper()).idle();
+            }
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(1,checks.get());assertTrue(a.isDestroyed());assertNull(field(a,"current"));
         }
     }
     @Test public void simpleProxyAndPassword() throws Exception {
