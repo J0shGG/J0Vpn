@@ -1,4 +1,4 @@
-﻿param([string]$Destination)
+﻿param([string]$Destination,[switch]$SignUpdate)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -28,11 +28,13 @@ try {
     $project=Join-Path $dest 'J0Vpn'
     New-Item -ItemType Directory -Path $project,"$project\bin","$project\src","$project\test","$project\mobile" | Out-Null
     # No directory scans. Keep signing keys, profiles, test outputs and the separately published APK out of the ZIP.
-    $rootFiles=@('build.ps1','engines.ps1','THIRD-PARTY.txt','GPL-3.0.txt','package.ps1','verify.ps1','.gitignore','README.md','SECURITY.md','MOBILE.md','TESTING.md','preview.png','servers.png','phone.png')
+    $rootFiles=@('build.ps1','engines.ps1','THIRD-PARTY.txt','GPL-3.0.txt','package.ps1','verify.ps1','publish.ps1','sign-update.ps1','.gitignore','README.md','SECURITY.md','MOBILE.md','TESTING.md','preview.png','servers.png','phone.png')
     $files=$rootFiles+@(
         'src\App.cs','src\app.ico','src\ApplicationPicker.cs','src\Catalog.cs','src\ConnectionProbe.cs','src\EngineBundle.cs','src\EncryptedLookup.cs',
         'src\J0Vpn.Profiles.csproj','src\Launch.cs','src\Main.xaml','src\Messages.cs','src\PanelOptions.cs','src\Plans.cs',
         'src\ProfilePanel.cs','src\ServerPicker.cs','src\Shared.cs','src\Startup.cs','src\Windows.cs',
+        'src\UpdateFeed.cs','src\UpdateInstall.cs','src\UpdatePanel.cs',
+        'test\updatefeed.ps1','test\updateinstall.ps1','test\UpdateFeedTests.cs','test\UpdateInstallTests.cs',
         'test\CatalogTests.cs','test\FragmentTests.cs','test\ImportSafetyTests.cs','test\OptionsTests.cs','test\Portable.cs',
         'test\ProbeSafetyTests.cs','test\Protocols.cs','test\RealityLoopback.cs','test\RouteFailureTests.cs','test\SessionSafetyTests.cs',
         'test\StartupTests.cs','test\Tests.cs','test\UiTests.cs','test\VlessLoopback.cs',
@@ -72,7 +74,12 @@ try {
     }
     Copy-Item -LiteralPath $app.FullName -Destination "$dest\J0Vpn.exe"
     Copy-Item -LiteralPath $apk.FullName -Destination "$dest\$apkName"
-    $releaseChecks=foreach($name in 'J0Vpn.exe',$apkName,$zipName,'verify.ps1'){
+    $releaseFiles=@('J0Vpn.exe',$apkName,$zipName,'verify.ps1')
+    if($SignUpdate){
+        & "$PSScriptRoot\sign-update.ps1" -ReleaseDir $dest
+        $releaseFiles+='update.txt'
+    }
+    $releaseChecks=foreach($name in $releaseFiles){
         (Get-FileHash -LiteralPath "$dest\$name" -Algorithm SHA256).Hash+'  '+$name
     }
     $releaseChecks | Set-Content -LiteralPath "$dest\SHA256SUMS.txt" -Encoding ASCII

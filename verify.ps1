@@ -63,10 +63,11 @@ function Open-J0VpnFile {
 function Get-J0VpnLayout {
     param([string]$Name)
     if ($Name -ieq 'verify.ps1') { return 'both' }
-    if ($Name -ieq 'J0Vpn.exe' -or $Name -imatch '\AJ0Vpn-[0-9]+\.[0-9]+\.[0-9]+(?:\.zip|-arm64-v8a\.apk)\z') { return 'release' }
+    if ($Name -ieq 'update.txt' -or $Name -ieq 'J0Vpn.exe' -or $Name -imatch '\AJ0Vpn-[0-9]+\.[0-9]+\.[0-9]+(?:\.zip|-arm64-v8a\.apk)\z') { return 'release' }
     if ($Name -iin @(
         'engines.ps1', 'GPL-3.0.txt', 'THIRD-PARTY.txt', '.gitignore', 'build.ps1', 'package.ps1', 'preview.png', 'servers.png', 'phone.png',
-        'README.md', 'MOBILE.md', 'SECURITY.md', 'TESTING.md',
+        'README.md', 'MOBILE.md', 'SECURITY.md', 'TESTING.md', 'publish.ps1', 'sign-update.ps1',
+        'test/updatefeed.ps1', 'test/updateinstall.ps1',
         'src/app.ico', 'src/Main.xaml', 'src/J0Vpn.Profiles.csproj',
         'mobile/AndroidManifest.xml', 'mobile/ic_launcher.xml', 'mobile/ic_stat.xml', 'mobile/styles.xml',
         'mobile/libXray-LICENSE.txt', 'mobile/NOTICE.txt', 'mobile/Xray-core-LICENSE.txt',

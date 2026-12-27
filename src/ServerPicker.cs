@@ -29,7 +29,11 @@ static class ServerLatency {
     internal static int Measure(Server server,int family,int lookup,CancellationToken cancel){
         try{
             if(cancel.IsCancellationRequested)return -1;
-            var address=NetworkTarget.Resolve(server.Host,family,lookup);
+            return MeasureAt(server,NetworkTarget.Resolve(server.Host,family,lookup),cancel);
+        }catch(Exception){return -1;}
+    }
+    internal static int MeasureAt(Server server,IPAddress address,CancellationToken cancel){
+        try{
             if(cancel.IsCancellationRequested)return -1;
             if(server.Protocol!="hysteria2")return Tcp(address,server.Port,cancel);
             using(var ping=new Ping()){
@@ -66,7 +70,7 @@ public partial class PanelUI {
     void ServerButton(){
         int count=servers.Count;
         L("ServerLabel").Text=count>0?T("Выбрать сервер","Choose server")+"  ·  "+count:T("Сервер","Server");
-        B("Servers").Content=count==0?T("Добавить сервер","Add server"):servers[p.Selected].ToString();
+        B("Servers").Content=count==0?T("Добавить сервер","Add server"):p.Advanced?servers[p.Selected].ToString():servers[p.Selected].Name;
         B("Servers").Tag=count>0&&latencies.ContainsKey(p.Selected)?PingText(p.Selected):T("Список и пинг","List and ping");
         if(count==0)B("Servers").Tag="";
         B("Servers").ToolTip=T("Выбор сервера и проверка пинга","Choose a server and test latency");

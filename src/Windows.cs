@@ -126,7 +126,7 @@ static class Subscription {
         req.Timeout=12000;req.ReadWriteTimeout=12000;req.AllowAutoRedirect=false;
         req.MaximumResponseHeadersLength=32;req.KeepAlive=false;
         req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        req.UserAgent="J0Vpn/0.3.4 (Windows x64)";
+        req.UserAgent="J0Vpn/0.3.6 (Windows x64)";
         try{
             using(var timeout=new Timer(_=>req.Abort(),null,18000,Timeout.Infinite))
             using(var res=(HttpWebResponse)req.GetResponse()){
@@ -479,6 +479,7 @@ sealed class Tunnel : IDisposable {
 }
 sealed class Session : IDisposable {
     readonly Core x=new Core();
+    internal IPAddress RemoteAddress {get;private set;}
     Tunnel tun;
     bool proxy;
     string endpoint;
@@ -529,13 +530,14 @@ sealed class Session : IDisposable {
             }else if(p.Mode==0){
                 ProxyState.Check();tun=new Tunnel();tun.Start(p,address,password);
             }
+            RemoteAddress=address;
             lost=false;localPort=p.Port;passwordVisible=p.Mode==3;localPassword=password??"";
         }catch{
             Dispose();throw;
         }
     }
     public void Dispose(){
-        localPassword="";localPort=0;passwordVisible=false;
+        RemoteAddress=null;localPassword="";localPort=0;passwordVisible=false;
         try{
             if(proxy){ProxyState.Restore();proxy=false;}
         }finally{

@@ -18,16 +18,19 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("J0Vpn")]
 [assembly: AssemblyDescription("VPN and proxy client for Windows")]
 [assembly: AssemblyProduct("J0Vpn")]
-[assembly: AssemblyVersion("0.3.4.0")]
-[assembly: AssemblyFileVersion("0.3.4.0")]
+[assembly: AssemblyVersion("0.3.6.0")]
+[assembly: AssemblyFileVersion("0.3.6.0")]
 
 namespace J0Vpn {
 class App {
     [STAThread] public static int Main(string[] args){
+        bool restarted=false;
         try {
+            if(args.Length>0 && args[0]=="--apply-update")return UpdateInstall.Helper(args);
             if(args.Length>0 && args[0]=="--tun")return Tunnel.Helper(args);
             bool atLogon=args.Length==1&&args[0]=="--startup";
             if(args.Length!=0&&!atLogon)return 2;
+            restarted=UpdateInstall.AfterRestart();
             if(atLogon&&!Startup.IsEnabled())return 0;
             bool first;
             using(var mutex=new Mutex(true,@"Local\J0Vpn-ef2a52c13",out first)){
@@ -39,12 +42,14 @@ class App {
                 var ui=new PanelUI(Store.Load<Preferences>("settings"),atLogon);
                 app.DispatcherUnhandledException+=(o,e)=>{e.Handled=true;ui.Fail(e.Exception);};
                 app.SessionEnding+=(o,e)=>ui.EndSession();
+                if(!restarted)ui.W.Loaded+=(o,e)=>ui.CheckForUpdates(atLogon);
+                UpdateInstall.Ready();
                 try{app.Run(ui.W);}finally{ui.Stop();}
                 GC.KeepAlive(mutex);
             }
             return 0;
         }catch(Exception e){
-            if(args.Length==0||args[0]=="--startup")MessageBox.Show("Не удалось запустить J0Vpn. / J0Vpn could not start.\n"+(e is Notice?e.Message+"\n"+((Notice)e).English:e.GetType().Name),"J0Vpn");
+            if(!restarted&&(args.Length==0||args[0]=="--startup"))MessageBox.Show("Не удалось запустить J0Vpn. / J0Vpn could not start.\n"+(e is Notice?e.Message+"\n"+((Notice)e).English:e.GetType().Name),"J0Vpn");
             return 1;
         }
     }
@@ -83,6 +88,10 @@ public partial class PanelUI {
         int invalid;
         servers=Catalog.Restore(p,out invalid);
         X("Port").Text=p.Port.ToString();
+        Get<RadioButton>("Simple").Checked+=(o,e)=>SetLevel(false);
+        Get<RadioButton>("Advanced").Checked+=(o,e)=>SetLevel(true);
+        Get<RadioButton>("QuickVpn").Checked+=(o,e)=>QuickMode(0);
+        Get<RadioButton>("QuickProxy").Checked+=(o,e)=>QuickMode(p.LastProxyMode);
         BindNetwork();
         BindCatalog();
         BindServers();
@@ -92,7 +101,9 @@ public partial class PanelUI {
         if(invalid>0)Say(T("Пропущены несовместимые сохранённые ссылки — ","Skipped incompatible saved links — ")+invalid);
         foreach(string name in new[]{"Mode","Policy","Stack"})C(name).SelectionChanged+=(o,e)=>{
             if(loading)return;
-            p.Mode=Modes[C("Mode").SelectedIndex];p.Policy=C("Policy").SelectedIndex;p.Stack=C("Stack").SelectedIndex;
+            p.Mode=Modes[C("Mode").SelectedIndex];
+            if(p.Mode!=0)p.LastProxyMode=p.Mode;
+            p.Policy=C("Policy").SelectedIndex;p.Stack=C("Stack").SelectedIndex;
             Refresh();Persist();Hint();
         };
         On("Lang",()=>{p.English=!p.English;Translate();Persist();});
@@ -132,14 +143,30 @@ public partial class PanelUI {
             }
             timer.Stop();Stop();
         };
-        timer.Interval=TimeSpan.FromSeconds(1);timer.Tick+=(o,e)=>WatchSession();
+        timer.Interval=TimeSpan.FromSeconds(1);timer.Tick+=(o,e)=>{WatchSession();TryInstallUpdate();};
         timer.Start();
+    }
+    void SetLevel(bool advanced){
+        if(loading||busy||p.Advanced==advanced)return;
+        // Never hide an invalid draft port that would prevent a connection.
+        if(!advanced)X("Port").Text=p.Port.ToString();
+        HidePassword();
+        p.Advanced=advanced;
+        Refresh();Hint();Persist();
+    }
+    void QuickMode(int mode){
+        if(loading||busy||session!=null||p.Advanced||p.Mode==mode)return;
+        C("Mode").SelectedIndex=Array.IndexOf(Modes,mode);
     }
     void Translate(){
         loading=true;
+        Get<RadioButton>("Simple").Content=T("Простой","Simple");
+        Get<RadioButton>("Advanced").Content=T("Продвинутый","Advanced");
+        Get<RadioButton>("QuickProxy").Content=T("Прокси","Proxy");
         NetworkLanguage();
         PickerLanguage();
         LaunchLanguage();
+        UpdateLanguage();
         Set("Lang","EN","RU");B("Lang").ToolTip=T("English","Русский");
         Set("Update","Обновить","Refresh");Set("Import","＋  Добавить сервер","＋  Add server");
         Set("Heading","Подключение","Connection");Set("ServerLabel","Сервер","Server");Set("Clear","Управление","Manage");
@@ -166,6 +193,11 @@ public partial class PanelUI {
     }
     void Refresh(){
         bool active=session!=null,has=servers.Count>0;
+        Get<RadioButton>(p.Advanced?"Advanced":"Simple").IsChecked=true;
+        Get<RadioButton>(p.Mode==0?"QuickVpn":"QuickProxy").IsChecked=true;
+        Get<Border>("InterfaceLevel").IsEnabled=!busy;
+        Show("QuickModes",!p.Advanced);Show("AdvancedSettings",p.Advanced);
+        Show("Network",p.Advanced);Show("LaunchOptions",p.Advanced);
         Show("TunStack",p.Mode==0);Show("Local",p.Mode!=0);Show("Rules",p.Mode==0);Show("AppPanel",p.Mode==0&&p.Policy!=0);
         Show("Update",!String.IsNullOrEmpty(p.Subscription));Show("Clear",has||!String.IsNullOrEmpty(p.Subscription));
         ServerButton();
@@ -179,10 +211,10 @@ public partial class PanelUI {
         if(!active)L("Time").Text="00:00:00";
         B("Remove").IsEnabled=false;
         L("Location").Text=has?servers[p.Selected].Name:T("Сервер не выбран","No server selected");
-        L("Detail").Text=has?servers[p.Selected].Protocol.ToUpperInvariant()+"  /  "+servers[p.Selected].Transport.ToUpperInvariant()+"  /  "+servers[p.Selected].Security.ToUpperInvariant():T("Подписка или ссылка","Subscription or link");
+        L("Detail").Text=!p.Advanced?(p.Mode==0?"VPN":T("Прокси","Proxy")):has?servers[p.Selected].Protocol.ToUpperInvariant()+"  /  "+servers[p.Selected].Transport.ToUpperInvariant()+"  /  "+servers[p.Selected].Security.ToUpperInvariant():T("Подписка или ссылка","Subscription or link");
         NetworkState(active,has);
         B("LaunchOptions").IsEnabled=!busy;
-        if(tray!=null)tray.Text="J0Vpn · "+L("State").Text;
+        RefreshTray();
         var list=Get<ListBox>("Apps");list.Items.Clear();
         foreach(string path in p.Apps)list.Items.Add(new ListBoxItem{Tag=path,ToolTip=path,Content=Path.GetFileName(path),Padding=new Thickness(7,3,7,3)});
         string explanation=p.Mode==3?
@@ -195,6 +227,12 @@ public partial class PanelUI {
         p.Policy==3?T("Другие соединения в TUN отклоняются. После отключения запрет снимается.","Other connections captured by TUN are rejected until disconnect."):
         T("Добавьте и вспомогательные .exe.","Include network helpers.")+
         (p.Policy==1?T(" Прочие идут напрямую."," Other apps connect directly."):T(" Прочие идут через VPN."," Other apps use VPN."));
+        L("Scope").Text=p.Mode==0?
+            (p.Policy==0?T("VPN для всех приложений. Windows запросит разрешение при подключении.","VPN for all apps. Windows will ask for permission when you connect."):
+            C("Policy").Text+T(". Список приложений можно изменить в продвинутом режиме.",". Edit the app list in Advanced mode.")):
+            p.Mode==1?T("Для программ, использующих прокси Windows. Локальный порт доступен без пароля.","For apps using the Windows proxy. The local port has no password."):
+            T("Локальный прокси для отдельных программ. Адрес ","Local proxy for individual apps. Address ")+
+                "127.0.0.1:"+p.Port+(p.Mode==3?T(". Пароль появится после подключения.",". A password is shown after connecting."):T(". Без пароля.",". No password."));
         L("Explain").Text=explanation+(p.Mode==0?T(" DNS через VPN для всех — "," DNS via VPN for all apps — ")+ResolverNames[p.Dns]+".":"");
     }
     void ChooseApps(){

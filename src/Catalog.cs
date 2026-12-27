@@ -31,6 +31,8 @@ public static class Catalog {
         // An empty selection makes per-application modes wait for a new selection.
         if(p.Apps==null || p.Apps.Count>100 || !p.Apps.All(ValidApplication))p.Apps=new List<string>();
         if(p.Mode<0||p.Mode>3)p.Mode=0;
+        if(p.Mode!=0)p.LastProxyMode=p.Mode;
+        if(p.LastProxyMode<1||p.LastProxyMode>3)p.LastProxyMode=1;
         if(p.Policy<0||p.Policy>3)p.Policy=0;
         if(p.Stack<0||p.Stack>2)p.Stack=0;
         if(p.Dns<0||p.Dns>2)p.Dns=0;

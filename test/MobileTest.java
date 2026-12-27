@@ -37,12 +37,21 @@ public final class MobileTest {
     }
     private static void settings() throws Exception {
         Settings s=new Settings();
+        test(!s.proxy&&!s.advanced);
         test(!s.readyForBoot());
         String link="trojan://not-real@node.example.org:443?security=tls#profile";
         String sub="https://sub.example.org/demo";
         String manual="hy2://synthetic@other.example.org:443#manual";
         s.importText(manual);
         test(s.readyForBoot());
+        s.proxy=true;s.advanced=true;
+        Settings proxy=Settings.decode(s.encode());
+        test(proxy.proxy&&proxy.advanced&&!proxy.readyForBoot());
+        JSONObject legacy=new JSONObject(s.encode());
+        legacy.remove("proxy");legacy.remove("advanced");
+        Settings upgraded=Settings.decode(legacy.toString());
+        test(!upgraded.proxy&&!upgraded.advanced&&upgraded.readyForBoot());
+        s.proxy=false;s.advanced=false;
         s.policy=1;
         test(!s.readyForBoot());
         s.policy=2;
@@ -98,8 +107,30 @@ public final class MobileTest {
         reject(()->TunnelConfig.response("{\"success\":false,\"error\":\"internal\"}"));
         test(TunnelConfig.response("{\"success\":true,\"data\":{\"running\":true}}").getBoolean("running"));
     }
+    private static void proxy() throws Exception {
+        Profile p=new Profile("trojan://not-real@node.example.org:443?security=tls#Offline");
+        String password="abcdefghijklmnopqrstuv_-";
+        for(int fragment=0;fragment<3;fragment++){
+            JSONObject plan=new JSONObject(TunnelConfig.proxy(p,"192.0.2.1",fragment,password));
+            test(!plan.has("env")&&!plan.has("dns")&&!plan.has("routing"));
+            test(plan.getJSONObject("log").getString("loglevel").equals("none"));
+            JSONArray in=plan.getJSONArray("inbounds"),out=plan.getJSONArray("outbounds");
+            test(in.length()==1&&out.length()==1&&out.getJSONObject(0).getString("protocol").equals("trojan"));
+            test(out.getJSONObject(0).getJSONObject("streamSettings").has("finalmask")== (fragment!=0));
+            JSONObject listener=in.getJSONObject(0);
+            test(listener.getString("listen").equals("127.0.0.1")&&listener.getInt("port")==10888
+                    &&listener.getString("protocol").equals("socks"));
+            JSONObject settings=listener.getJSONObject("settings");
+            test(settings.getString("auth").equals("password")&&!settings.getBoolean("udp"));
+            JSONArray users=settings.getJSONArray("accounts");
+            test(users.length()==1&&users.getJSONObject(0).getString("user").equals("j0vp")
+                    &&users.getJSONObject(0).getString("pass").equals(password));
+        }
+        for(String bad:new String[]{null,"","weak",password+"!"})
+            reject(()->TunnelConfig.proxy(p,"192.0.2.1",0,bad));
+    }
     public static void main(String[] args) throws Exception {
-        network(); settings(); tunnel();
-        System.out.println("PASS "+checks+" mobile settings, public addresses and native TUN checks (offline)");
+        network(); settings(); tunnel(); proxy();
+        System.out.println("PASS "+checks+" mobile settings, public addresses, TUN and proxy checks (offline)");
     }
 }

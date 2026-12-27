@@ -30,6 +30,7 @@ public class NotificationTest {
     Application app;
     @Before public void before() {
         app=RuntimeEnvironment.getApplication();
+        proxyMode=false;proxyPassword="";
         state=OFF; ping=-1; currentName=""; message="";
         MemoryVault.contents=null;
     }
@@ -316,6 +317,31 @@ public class NotificationTest {
             dialog.dismiss();
         }
     }
+    @Test public void simpleProxyAndPassword() throws Exception {
+        Settings s=new Settings();s.english=true;
+        s.importText("trojan://synthetic@node.example.org:443?sni=localhost#Local");
+        s.fragment=2;s.policy=1;s.apps.add("app.test");s.save(app);
+        try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=controller.get();waitEditing(a);
+            for(String option:new String[]{"advanced","proxy","simple"}){
+                ((Button)field(a,option)).performClick();waitEditing(a);
+            }
+            Settings saved=Settings.load(app);
+            assertFalse(saved.advanced);assertTrue(saved.proxy);assertEquals(2,saved.fragment);
+            assertEquals(s.apps,saved.apps);assertFalse(saved.readyForBoot());
+            state=UP;proxyMode=true;proxyPassword="test-password";ping=37;
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(1,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals("Proxy active · TCP 37 ms",body(NotificationUi.build(app,true,false,-1)));
+            TextView secret=(TextView)field(a,"password");
+            assertEquals("",secret.getText().toString());
+            Button show=(Button)field(a,"reveal");assertTrue(show.isShown());show.performClick();
+            assertEquals(proxyPassword,secret.getText().toString());
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(21,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals("",secret.getText().toString());
+            show.performClick();controller.pause();
+            assertEquals("",secret.getText().toString());
+        }
+    }
     @Test public void choicesPersist() throws Exception {
         Settings s=new Settings();s.english=true;
         s.importText("trojan://synthetic@node.example.org:443?sni=localhost#Local");
@@ -323,6 +349,11 @@ public class NotificationTest {
         try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
             MainActivity a=controller.get();
             waitEditing(a);
+            assertTrue(((Button)field(a,"simple")).isSelected());
+            assertFalse(((android.view.View)field(a,"fragmentRow")).isShown());
+            ((Button)field(a,"advanced")).performClick();waitEditing(a);
+            assertTrue(Settings.load(app).advanced);
+            assertTrue(((android.view.View)field(a,"fragmentRow")).isShown());
             press(a,"fragmentRow","Four parts");
             waitEditing(a);
             assertEquals(2,Settings.load(app).fragment);

@@ -168,8 +168,8 @@ public partial class PanelUI {
     }
     void NetworkState(bool active,bool has){
         B("Network").IsEnabled=!busy&&!active;
-        Show("CheckProfile",has&&!active);
-        Show("Probe",has&&!held);
+        Show("CheckProfile",p.Advanced&&has&&!active);
+        Show("Probe",p.Advanced&&has&&!held);
         ProbeLabels();
         B("Probe").IsEnabled=activeProbe==null&&(!busy||trialCancel!=null);
         Show("Credentials",active&&p.Mode==3);

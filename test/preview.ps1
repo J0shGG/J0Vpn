@@ -5,12 +5,12 @@ $store=$assembly.GetType("J0Vpn.Store").GetField("Folder")
 $store.SetValue($null,"$PWD\test\ui-data")
 function Save-WindowPreview([string]$name,[bool]$en,[int]$policy){
     $p=[J0Vpn.Preferences]::new()
-    $p.English=$en; $p.Policy=$policy
+    $p.Advanced=$name -ne "simple"; $p.English=$en; $p.Policy=$policy
     if($policy -ne 0){
         $p.Links=@('vless://11111111-1111-4111-8111-111111111111@example.com:443?security=tls&type=ws#Test%20server')
         $p.Apps.Add('C:\Program Files\Example\Browser.exe')
     }
-    if($name -eq "settings" -or $name -eq "manage" -or $name -eq "client"){
+    if($name -eq "settings" -or $name -eq "manage" -or $name -eq "client" -or $name -eq "simple"){
         $p.Subscription="https://example.org/test"
         $p.Links=@("vless://11111111-1111-4111-8111-111111111111@example.com:443?security=tls&type=ws#Test%20server")
         if(!$en){$p.Links=@($p.Links[0].Replace("Test%20server","Тестовый%20сервер"))}
@@ -58,6 +58,7 @@ function Save-WindowPreview([string]$name,[bool]$en,[int]$policy){
     }
     $w.Close()
 }
+Save-WindowPreview 'simple' $false 0
 Save-WindowPreview 'ru' $false 0
 Save-WindowPreview 'en' $true 1
 

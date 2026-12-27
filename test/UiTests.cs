@@ -34,6 +34,20 @@ static class UiTests {
         }
     }
     static void Settings(){
+        Check(Part<RadioButton>("Simple").IsChecked==true&&Part<Button>("Network").Visibility==Visibility.Collapsed,"Simple default");
+        Part<RadioButton>("QuickProxy").IsChecked=true;
+        Check(Store.Load<Preferences>("settings").Mode==1,"Quick system proxy");
+        Part<RadioButton>("QuickVpn").IsChecked=true;
+        Check(Store.Load<Preferences>("settings").Mode==0,"Quick VPN");
+        Part<RadioButton>("Advanced").IsChecked=true;
+        Check(Part<Button>("Network").Visibility==Visibility.Visible,"Advanced settings");
+        Part<ComboBox>("Mode").SelectedIndex=1;
+        Part<RadioButton>("Simple").IsChecked=true;
+        Part<RadioButton>("QuickVpn").IsChecked=true;
+        Part<RadioButton>("QuickProxy").IsChecked=true;
+        Check(Store.Load<Preferences>("settings").Mode==3,"Remember local authenticated proxy");
+        Part<RadioButton>("QuickVpn").IsChecked=true;
+        Part<RadioButton>("Advanced").IsChecked=true;
         Click("Lang");
         Check(Part<TextBlock>("Heading").Text=="Connection","English");
         Click("Network");
@@ -156,6 +170,10 @@ static class UiTests {
         Part<ComboBox>("Fragment").SelectedIndex=2;
         Click("NetSave");
         saved=Store.Load<Preferences>("settings");
+        Part<RadioButton>("Simple").IsChecked=true;
+        saved=Store.Load<Preferences>("settings");
+        Check(!saved.Advanced&&saved.Fragment==2,"Simple preserves fragmentation");
+        Part<RadioButton>("Advanced").IsChecked=true;
         Check(saved.Fragment==2,"Saved fragment setting");
         var selected=new Server(saved.Links[saved.Selected]);
         Check(Plans.Client(selected,"192.0.2.1",10888,"synthetic",saved).Contains("finalmask"),"Fragment not applied");
@@ -252,36 +270,79 @@ static class UiTests {
     static System.Windows.Forms.NotifyIcon Tray(){
         return (System.Windows.Forms.NotifyIcon)typeof(PanelUI).GetField("tray",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(ui);
     }
-    static void CloseToTray(){
-        ui.W.Close();
-        ui=new PanelUI(new Preferences{Mode=3,MinimizeToTray=false});
+    static void CloseToTray(bool disconnect){
+        if(ui!=null)ui.W.Close();
+        var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
+        int port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
+        var pref=new Preferences{Mode=3,MinimizeToTray=false};
+        if(disconnect){
+            pref.Links=new[]{"trojan://synthetic@unused.example.org:443?security=tls",
+                "trojan://synthetic@selected.example.org:"+port+"?security=tls"};
+            pref.Selected=1;
+        }
+        ui=new PanelUI(pref);
         bool closed=false;
         ui.W.Closed+=(o,e)=>closed=true;
         ui.W.Opacity=0;ui.W.ShowInTaskbar=false;ui.W.ShowActivated=false;
         ui.W.Show();
-        var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
-        int port=((IPEndPoint)listener.LocalEndpoint).Port;listener.Stop();
         var flags=BindingFlags.Instance|BindingFlags.NonPublic;
         using(var session=new Session()){
             var x=(Core)typeof(Session).GetField("x",flags).GetValue(session);
             x.Start(Core.Xray,Plans.Xray(new {protocol="blackhole"},port,"synthetic"));x.WaitPort(port);
             typeof(Session).GetField("localPort",flags).SetValue(session,port);
+            typeof(Session).GetProperty("RemoteAddress",flags).SetValue(session,IPAddress.Loopback);
             typeof(PanelUI).GetField("session",flags).SetValue(ui,session);
+            typeof(PanelUI).GetMethod("Refresh",flags).Invoke(ui,null);
             ui.W.Close();
             Pump(()=>closed||!ui.W.IsVisible);
             Check(!closed&&Tray()!=null&&Tray().Visible&&x.Alive&&x.OwnsListener(port),"Close must preserve the session and tray");
-            Tray().ContextMenuStrip.Items[0].PerformClick();
+            Check(Tray().ContextMenuStrip.Items["Ping"].Enabled==disconnect,"Ping requires a profile");
+            Tray().ContextMenuStrip.Items["Open"].PerformClick();
             Check(ui.W.IsVisible&&Tray()==null&&x.Alive,"Open must restore the session");
             ui.W.Close();Pump(()=>!ui.W.IsVisible);
-            Tray().ContextMenuStrip.Items[1].PerformClick();
+            if(disconnect)TrayCommands(x,pref);
+            Tray().ContextMenuStrip.Items["Exit"].PerformClick();
             Pump(()=>closed);
             Check(Tray()==null&&!x.Alive,"Exit must dispose the tray icon and stop the session");
         }
         ui=null;
-        Console.WriteLine("PASS  Close to tray, reopen with live proxy, close again and exit");
+        Console.WriteLine(disconnect?"PASS  Tray ping, disconnect, errors and cancellation":"PASS  Close to tray, reopen with live proxy, close again and exit");
+    }
+    static void TrayCommands(Core core,Preferences pref){
+        Tray().Visible=false; // Do not display test notifications to the desktop user.
+        var items=Tray().ContextMenuStrip.Items;
+        var ping=items["Ping"];
+        var stop=items["Disconnect"];
+        Check(stop.Enabled && stop.Text=="Отключить" && ping.Text=="Проверить пинг","Tray actions");
+        ui.measureLatency=(server,f,l,c)=>-1;
+        ping.PerformClick();
+        Pump(()=>ping.Enabled);
+        Check(ping.Text.EndsWith(" мс") && Tray().Text.EndsWith(" мс") && core.Alive && pref.Selected==1,
+            "Active ping must use session IP, keep the session and selected profile");
+        stop.PerformClick();
+        Check(!stop.Enabled && !core.Alive && !ui.W.IsVisible && Tray().Text.Contains("Отключено"),"Disconnect should leave tray ready");
+        int calls=0;
+        ui.measureLatency=(server,f,l,c)=>{Interlocked.Increment(ref calls);return server.Host=="selected.example.org"?27:99;};
+        ping.PerformClick();
+        Pump(()=>ping.Enabled);
+        Check(calls==1&&ping.Text.EndsWith("27 мс")&&Part<Button>("Servers").Tag.ToString()=="27 мс","Disconnected ping target and cache");
+        ui.measureLatency=(server,f,l,c)=>{throw new SocketException();};
+        ping.PerformClick();Pump(()=>ping.Enabled);
+        Check(ping.Text.EndsWith("Нет ответа"),"Ping failure must not retain old result");
+        int started=0,cancelled=0;
+        ui.measureLatency=(server,f,l,c)=>{
+            Interlocked.Increment(ref started);
+            if(c.WaitHandle.WaitOne(6000))Interlocked.Increment(ref cancelled);
+            return 500;
+        };
+        ping.PerformClick();Pump(()=>started>0);
+        Check(!ping.Enabled&&ping.Text.EndsWith("…"),"Running ping should not allow a second request");
+        items["Open"].PerformClick();Pump(()=>cancelled>0);
+        Check(ui.W.IsVisible&&Tray()==null&&Part<Button>("Servers").Tag.ToString()=="Нет ответа","Restoring cancels the tray ping");
+        ui.W.Close();Pump(()=>!ui.W.IsVisible);
     }
     static void ExitDuringCheck(){
-        ui=new PanelUI(new Preferences{English=true,Mode=3,Links=new[]{"trojan://synthetic@example.org:443?security=tls"}});
+        ui=new PanelUI(new Preferences{English=true,Advanced=true,Mode=3,Links=new[]{"trojan://synthetic@example.org:443?security=tls"}});
         ui.W.Opacity=0;ui.W.ShowInTaskbar=false;ui.W.ShowActivated=false;
         bool closed=false;
         ui.W.Closed+=(o,e)=>closed=true;
@@ -289,8 +350,9 @@ static class UiTests {
         Click("CheckProfile");
         ui.W.Close();
         Pump(()=>!ui.W.IsVisible);
-        Check(Tray()!=null&&Tray().ContextMenuStrip.Items[1].Text=="Exit","Missing Exit during check");
-        Tray().ContextMenuStrip.Items[1].PerformClick();
+        Check(Tray()!=null&&Tray().ContextMenuStrip.Items["Exit"].Text=="Exit","Missing Exit during check");
+        Check(Tray().ContextMenuStrip.Items["Ping"].Text=="Check ping"&&Tray().ContextMenuStrip.Items["Disconnect"].Text=="Disconnect","English tray menu");
+        Tray().ContextMenuStrip.Items["Exit"].PerformClick();
         Pump(()=>closed);
         Check(Tray()==null,"Tray survived deferred exit");
         ui=null;
@@ -301,7 +363,7 @@ static class UiTests {
         Store.Folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ui-data",Guid.NewGuid().ToString("N"));
         try{
             ui=new PanelUI(new Preferences());
-            Settings();Import();LaunchOptions();AppSelection();Trial();Credentials();CloseToTray();ExitDuringCheck();
+            Settings();Import();LaunchOptions();AppSelection();Trial();Credentials();CloseToTray(false);CloseToTray(true);ExitDuringCheck();
             return 0;
         }catch(Exception e){Console.WriteLine("FAIL  "+e);return 1;}
         finally{

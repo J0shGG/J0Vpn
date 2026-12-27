@@ -3,8 +3,7 @@ package app.j0vpn;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Native TUN inbound, single server outbound, DNS over HTTPS through that server.
- * No external listeners or arbitrary provider-supplied JSON. */
+/** Native TUN with DNS over HTTPS or an authenticated loopback proxy. */
 final class TunnelConfig {
     private static final String[] RESOLVERS={"1.1.1.1","9.9.9.9","8.8.8.8"};
     static String resolver(int index){
@@ -20,6 +19,15 @@ final class TunnelConfig {
         JSONArray array=new JSONArray();
         for(Object value:values)array.put(value);
         return array;
+    }
+    static String proxy(Profile profile,String ip,int fragment,String password) throws Exception {
+        if(password==null||!password.matches("[A-Za-z0-9_-]{24}"))throw new IllegalArgumentException();
+        // Xray's SOCKS listener also accepts HTTP with the same account.
+        JSONObject account=obj("user","j0vp","pass",password);
+        JSONObject settings=obj("auth","password","accounts",arr(account),"udp",false,"ip","127.0.0.1");
+        JSONObject inbound=obj("listen","127.0.0.1","port",10888,"protocol","socks","settings",settings);
+        return obj("log",obj("loglevel","none"),"inbounds",arr(inbound),
+                "outbounds",arr(profile.outbound(ip,fragment))).toString();
     }
     static String build(Profile profile,String ip,int fd,int mtu,int dns,int fragment) throws Exception {
         if(fd<0 || (mtu!=1280 && mtu!=1400 && mtu!=1500))throw new IllegalArgumentException();

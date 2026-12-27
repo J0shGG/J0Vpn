@@ -31,7 +31,8 @@ final class NotificationUi {
 
     static void channel(Context c, boolean en) {
         NotificationChannel channel = new NotificationChannel(CHANNEL,
-                en ? "VPN session" : "Подключение VPN", NotificationManager.IMPORTANCE_LOW);
+                VpnController.proxyMode ? (en ? "Proxy session" : "Подключение прокси")
+                        : (en ? "VPN session" : "Подключение VPN"), NotificationManager.IMPORTANCE_LOW);
         channel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
         channel.setShowBadge(false);
         channel.enableVibration(false);
@@ -40,7 +41,8 @@ final class NotificationUi {
     }
 
     static String label(String name, boolean en) {
-        String fallback = en ? "VPN server" : "Сервер VPN";
+        String fallback = VpnController.proxyMode ? (en ? "Proxy server" : "Прокси-сервер")
+                : (en ? "VPN server" : "Сервер VPN");
         if (name == null || name.length() > 256) return fallback;
         String text = name.replaceAll("[\\p{Cc}\\p{Cf}]", "").trim();
         if (text.isEmpty() || text.contains("://") || text.contains("@") || text.contains("?")
@@ -60,6 +62,7 @@ final class NotificationUi {
 
     static Notification build(Context c, boolean en, boolean icmp, int transition) {
         int state = VpnController.state;
+        boolean proxy = VpnController.proxyMode;
         int ms = VpnController.ping;
         String title = "J0Vpn";
         if (!VpnController.currentName.isEmpty()) title += " · " + VpnController.currentName;
@@ -67,11 +70,13 @@ final class NotificationUi {
         if (transition == VpnController.PAUSED) body = en ? "Pausing…" : "Приостановка…";
         else if (transition != -1) body = en ? "Disconnecting…" : "Отключение…";
         else if (state == VpnController.PAUSED) {
-            body = en ? "Paused · VPN is off" : "Пауза · VPN выключен";
+            body = proxy ? (en ? "Paused · Proxy is off" : "Пауза · Прокси выключен")
+                    : (en ? "Paused · VPN is off" : "Пауза · VPN выключен");
         } else if (state == VpnController.UP) {
             String latency = ms < 0 ? "—" : ms + (en ? " ms" : " мс");
-            body = (en ? "VPN active" : "VPN включён") + " · " + (icmp ? "ICMP " : "TCP ") + latency;
-        } else body = en ? "Connecting…" : "Подключение…";
+            String active = proxy ? (en ? "Proxy active" : "Прокси включён") : (en ? "VPN active" : "VPN включён");
+            body = active + " · " + (icmp ? "ICMP " : "TCP ") + latency;
+        } else body = proxy ? (en ? "Starting proxy…" : "Запуск прокси…") : (en ? "Connecting…" : "Подключение…");
 
         Intent open = new Intent(c, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);

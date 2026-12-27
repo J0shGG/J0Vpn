@@ -62,6 +62,20 @@
     </Grid><ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger></ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <Style TargetType="RadioButton">
+   <Setter Property="Foreground" Value="#C0C0C0"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Padding" Value="10,9"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+    <Border Name="Segment" Background="Transparent" CornerRadius="9" Padding="{TemplateBinding Padding}">
+     <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Segment" Property="Background" Value="#393939"/></Trigger>
+     <Trigger Property="IsChecked" Value="True"><Setter TargetName="Segment" Property="Background" Value="#F1F1F1"/><Setter Property="Foreground" Value="#151515"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Segment" Property="Opacity" Value=".72"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
  </Window.Resources>
  <Grid Background="#111111">
   <Grid Margin="26,16,26,17" Name="Body" Background="#111111">
@@ -69,7 +83,7 @@
    <Grid Margin="0,0,0,12">
     <StackPanel Orientation="Horizontal">
      <Canvas Width="44" Height="36"><Rectangle Width="35" Height="35" RadiusX="10" RadiusY="10" Fill="#F1F1F1"/><Path Data="M11,10 H23 V20 Q23,26 17,26 Q11,26 11,20" Stroke="#111111" StrokeThickness="4" StrokeLineJoin="Round"/></Canvas>
-     <TextBlock Text="J0Vpn" FontWeight="Bold" FontSize="25"/><TextBlock Text="0.3.4" Foreground="#A1A1A1" FontSize="12" Margin="9,5,0,0"/>
+     <TextBlock Text="J0Vpn" FontWeight="Bold" FontSize="25"/><TextBlock Text="0.3.6" Foreground="#A1A1A1" FontSize="12" Margin="9,5,0,0"/>
     </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button Name="LaunchOptions" Content="Запуск" Margin="0,0,8,0" VerticalAlignment="Center" Background="#282828"/><Button Name="Network" Margin="0,0,10,0" VerticalAlignment="Center" Background="#282828"><StackPanel Orientation="Horizontal"><Path Data="M0,4 H5 M10,4 H16 M0,12 H9 M14,12 H16 M5,4 A2,2 0 1 1 10,4 A2,2 0 1 1 5,4 M9,12 A2,2 0 1 1 14,12 A2,2 0 1 1 9,12" Stroke="#F4F4F4" StrokeThickness="1.3" VerticalAlignment="Center"/><TextBlock Name="NetworkLabel" Margin="9,0,0,0" Text="Сеть"/></StackPanel></Button><Button Name="Lang" Content="EN" ToolTip="English" Margin="0,0,10,0" VerticalAlignment="Center"/><Button Name="Update" Content="Обновить подписку" Margin="0,0,8,0" VerticalAlignment="Center" Background="#282828"/><Button Name="Import" Content="＋  Добавить сервер" VerticalAlignment="Center" Background="#F1F1F1" Foreground="#151515"/></StackPanel>
    </Grid>
@@ -105,8 +119,25 @@
     </Border>
     <Border Grid.Column="2" CornerRadius="20" Background="#1C1C1C" Padding="21,17" BorderBrush="#323232" BorderThickness="1">
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Margin="0,0,4,0"><StackPanel Name="Settings">
+      <StackPanel Margin="0,0,4,0">
+       <Border Background="#101010" CornerRadius="12" Padding="4" Margin="0,0,0,17" Name="InterfaceLevel">
+        <UniformGrid Columns="2">
+         <RadioButton Name="Simple" GroupName="Level" Content="Простой"/>
+         <RadioButton Name="Advanced" GroupName="Level" Content="Продвинутый"/>
+        </UniformGrid>
+       </Border>
+       <StackPanel Name="Settings">
        <Grid><TextBlock Name="Heading" Text="Подключение" FontSize="20" FontWeight="SemiBold"/><Button Name="CheckProfile" Content="Проверить" Padding="10,5" FontSize="12" HorizontalAlignment="Right" ToolTip="Проверить настройки без подключения"/></Grid>
+       <StackPanel Name="QuickModes" Margin="0,18,0,13">
+        <Border Background="#101010" CornerRadius="13" Padding="4">
+         <UniformGrid Columns="2">
+          <RadioButton Name="QuickVpn" GroupName="Quick" FontSize="16" Height="56" Content="VPN"/>
+          <RadioButton Name="QuickProxy" GroupName="Quick" FontSize="16" Height="56" Content="Прокси"/>
+         </UniformGrid>
+        </Border>
+        <TextBlock Name="Scope" FontSize="14" TextWrapping="Wrap" Foreground="#C5C5C5" LineHeight="21" Margin="3,12,3,7"/>
+        <Border Height="1" Background="#363636" Margin="0,10,0,0"/>
+       </StackPanel>
        <Grid Margin="0,12,0,6"><TextBlock Name="ServerLabel" Text="Сервер" Foreground="{StaticResource Hint}" FontSize="13"/><Button Name="Clear" HorizontalAlignment="Right" Content="Удалить профиль" FontSize="12" Background="Transparent" Foreground="#BBBBBB" Padding="3,0"/></Grid>
        <Button Name="Servers" Height="42" AutomationProperties.LabeledBy="{Binding ElementName=ServerLabel}">
         <Button.Template><ControlTemplate TargetType="Button">
@@ -120,6 +151,7 @@
          <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="White"/></Trigger></ControlTemplate.Triggers>
         </ControlTemplate></Button.Template>
        </Button>
+       <StackPanel Name="AdvancedSettings">
        <TextBlock Style="{StaticResource Label}" Name="ModeLabel" Text="Режим работы"/>
        <ComboBox Name="Mode" AutomationProperties.LabeledBy="{Binding ElementName=ModeLabel}"/>
        <Grid Margin="0,0,0,0">
@@ -143,6 +175,7 @@
         </StackPanel>
        </StackPanel>
        <TextBlock Name="Explain" TextWrapping="Wrap" Foreground="#BBBBBB" FontSize="13" Margin="0,10,0,0" LineHeight="18"/>
+       </StackPanel>
       </StackPanel>
       <Border Name="Credentials" Visibility="Collapsed" CornerRadius="10" Background="#141414" BorderBrush="#343434" BorderThickness="1" Padding="12" Margin="0,16,0,0">
        <StackPanel>
@@ -216,6 +249,7 @@
       <TextBlock Name="AutoConnectHint" TextWrapping="Wrap" Foreground="#BBBBBB" Margin="0,0,0,7" FontSize="13" LineHeight="18"/>
       <Border Height="1" Background="#363636" Margin="0,8,0,8"/>
       <CheckBox Name="TrayMinimize" Content="Убирать в трей и по кнопке «−»"/>
+      <TextBlock Name="UpdateStatus" TextWrapping="Wrap" Foreground="#DDDDDD" Margin="0,3,0,9" FontSize="13" LineHeight="18"/>
       <TextBlock Name="TrayHint" TextWrapping="Wrap" Foreground="#BBBBBB" Margin="0,0,0,7" FontSize="13" LineHeight="18"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,15,0,0">
        <Button Name="CancelLaunch" Content="Отмена" Background="Transparent" Margin="0,0,5,0"/>

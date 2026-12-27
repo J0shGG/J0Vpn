@@ -3,10 +3,16 @@ package app.j0vpn;
 import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.net.VpnService;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -21,6 +27,8 @@ public final class VpnController extends VpnService {
     public static final int OFF = 0, CONNECTING = 1, UP = 2, PAUSED = 3, ERROR = 4;
     public static volatile int state = OFF, ping = -1;
     public static volatile String currentName = "", message = "";
+    static volatile boolean proxyMode;
+    static volatile String proxyPassword = "";
     public static volatile long since = 0;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -36,6 +44,8 @@ public final class VpnController extends VpnService {
     }
 
     private static VpnController owner;
+    // Keep only a fingerprint while paused, not a copy of the server credentials.
+    private static byte[] sessionProfile;
     private static boolean english;
     private static boolean languageKnown;
     private boolean icmp, foreground, ended;
@@ -46,10 +56,10 @@ public final class VpnController extends VpnService {
     private CoreEngine engine;
     private final Runnable pausedCheck = this::checkPausedVisibility;
 
-    public static void command(Context context, String action) {
+    public static void command(Context context, String action, boolean proxy) {
         Context c = context.getApplicationContext();
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            MAIN.post(() -> command(c, action));
+            MAIN.post(() -> command(c, action, proxy));
             return;
         }
         if (STOP.equals(action) && owner == null && (state == PAUSED || state == ERROR)) {
@@ -60,13 +70,14 @@ public final class VpnController extends VpnService {
                 !PAUSE.equals(action) && !STOP.equals(action)) return;
         if (RESUME.equals(action) && state != PAUSED) return;
         Intent intent = new Intent(c, VpnController.class).setAction(action);
+        if (START.equals(action) && proxy) intent.putExtra("proxy", true);
         try {
             if (START.equals(action) || RESUME.equals(action)) c.startForegroundService(intent);
             else c.startService(intent);
         } catch (RuntimeException unavailable) {
             if (owner == null) {
                 detectLanguage(c);
-                publish(ERROR, text("Не удалось запустить службу VPN.", "Could not start the VPN service."));
+                publish(ERROR, text("Не удалось запустить службу.", "Could not start the service."));
             } else if (STOP.equals(action)) owner.finish(OFF, "");
         }
     }
@@ -79,6 +90,11 @@ public final class VpnController extends VpnService {
     private static String text(String ru, String en) { return english ? en : ru; }
 
     private static void publish(int next, String status) {
+        if (next != UP) proxyPassword = "";
+        if (next == OFF || next == ERROR) {
+            proxyMode = false;
+            sessionProfile = null;
+        }
         ping = -1;
         since = next == UP ? SystemClock.elapsedRealtime() : 0;
         if (next != UP && next != PAUSED) currentName = "";
@@ -100,7 +116,9 @@ public final class VpnController extends VpnService {
             finish(PAUSED, "");
         } else if (transition == -1 && !ended && state != UP && state != CONNECTING &&
                 (START.equals(action) || (RESUME.equals(action) && state == PAUSED))) {
-            begin();
+            // A notification resume keeps the paused mode. Boot starts VPN only.
+            if (START.equals(action)) proxyMode = intent.getBooleanExtra("proxy", false);
+            begin(RESUME.equals(action) ? sessionProfile : null);
         } else if (!foreground && transition == -1) {
             // No implicit reconnect after process death or a stale notification tap.
             stopSelfResult(startId);
@@ -108,28 +126,43 @@ public final class VpnController extends VpnService {
         return START_NOT_STICKY;
     }
 
-    private void begin() {
+    private void begin(byte[] expectedProfile) {
         MAIN.removeCallbacks(pausedCheck);
         final long token = ++generation;
         publish(CONNECTING, "");
         try {
             NotificationUi.channel(this, english);
-            startForeground(NotificationUi.ID, NotificationUi.build(this, english, false, -1));
+            android.app.Notification notification = NotificationUi.build(this, english, false, -1);
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NotificationUi.ID, notification, proxyMode
+                        ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                        : ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
+            } else startForeground(NotificationUi.ID, notification);
             foreground = true;
         } catch (RuntimeException denied) {
-            finish(ERROR, text("Android не разрешил запуск VPN.", "Android did not allow the VPN to start."));
+            finish(ERROR, text("Android не разрешил запуск службы.", "Android did not allow the service to start."));
             return;
         }
-        WORK.execute(() -> connect(token));
+        WORK.execute(() -> connect(token, expectedProfile));
     }
 
-    private void connect(long token) {
+    private void connect(long token, byte[] expectedProfile) {
         if (generation != token) return;
         try {
             Settings settings = Settings.load(this);
             Profile selected = settings.selectedProfile();
             final boolean en = settings.english;
-            final String name = selected == null ? "" : NotificationUi.label(selected.name, en);
+            if (selected == null) {
+                failure(token, "Выберите сервер.", "Select a server.");
+                return;
+            }
+            byte[] fingerprint = MessageDigest.getInstance("SHA-256").digest(selected.link.getBytes(StandardCharsets.UTF_8));
+            if (settings.proxy != proxyMode ||
+                    (expectedProfile != null && !MessageDigest.isEqual(expectedProfile, fingerprint))) {
+                failure(token, "Режим или профиль изменился. Подключитесь снова.", "Mode or profile changed. Connect again.");
+                return;
+            }
+            final String name = NotificationUi.label(selected.name, en);
             MAIN.post(() -> {
                 if (!current(token)) return;
                 english = en;
@@ -138,31 +171,36 @@ public final class VpnController extends VpnService {
                 try { NotificationUi.channel(this, english); } catch (RuntimeException ignored) {}
                 updateNotification();
             });
-            if (selected == null) {
-                failure(token, "Выберите сервер.", "Select a server.");
-                return;
-            }
-            if (VpnService.prepare(this) != null) {
+            if (!settings.proxy && VpnService.prepare(this) != null) {
                 failure(token, "Подтвердите разрешение на VPN в приложении.", "Grant VPN permission in the app.");
                 return;
             }
             if (generation != token) return;
+            String password = settings.proxy ? newPassword() : "";
             engine = new CoreEngine();
-            engine.start(this, settings, selected);
+            engine.start(this, settings, selected, password);
             // STOP/PAUSE may have been delivered during start(). Its close is queued behind us.
             if (generation != token || !engineRunning(token)) return;
             boolean useIcmp = "hysteria2".equalsIgnoreCase(selected.protocol);
             MAIN.post(() -> {
                 if (!current(token)) return;
                 icmp = useIcmp;
+                sessionProfile = fingerprint;
+                proxyPassword = password;
                 publish(UP, "");
                 updateNotification();
                 timer = WORK.scheduleWithFixedDelay(() -> measure(token), 0, 30, TimeUnit.SECONDS);
             });
         } catch (Exception | LinkageError failure) {
-            failure(token, "Не удалось запустить VPN. Проверьте профиль и сеть.",
-                    "Could not start VPN. Check the profile and network.");
+            failure(token, "Не удалось подключиться. Проверьте профиль и сеть.",
+                    "Could not connect. Check the profile and network.");
         }
+    }
+
+    private static String newPassword() {
+        byte[] bytes = new byte[18];
+        new SecureRandom().nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private boolean engineRunning(long token) {
@@ -171,8 +209,8 @@ public final class VpnController extends VpnService {
         } catch (Exception | LinkageError unavailable) {
             // Report only a generic failure. Native errors can contain profile data.
         }
-        failure(token, "VPN остановлен. Трафик может идти напрямую.",
-                "VPN stopped. Traffic may now go directly to the network.");
+        failure(token, "Подключение прервано. Трафик может идти напрямую.",
+                "Disconnected. Traffic may now go directly to the network.");
         return false;
     }
 
@@ -223,6 +261,7 @@ public final class VpnController extends VpnService {
         if (ended || owner != this) return;
         if (transition == OFF || (transition != -1 && next != OFF)) return;
         transition = next;
+        proxyPassword = "";
         MAIN.removeCallbacks(pausedCheck);
         final long token = ++generation;
         cancelMeasurements();
@@ -233,7 +272,7 @@ public final class VpnController extends VpnService {
                 if (!current(token)) return;
                 transition = -1;
                 if (clean) publish(next, reason);
-                else publish(ERROR, text("Не удалось корректно завершить VPN.", "Could not cleanly stop the VPN."));
+                else publish(ERROR, text("Не удалось корректно отключиться.", "Could not disconnect cleanly."));
                 if (state == PAUSED && updateNotification()) {
                     MAIN.postDelayed(pausedCheck, 60000);
                     return;

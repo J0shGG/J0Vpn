@@ -79,7 +79,10 @@ public final class MainActivity extends Activity {
     private String feedback="";
     private Dialog current;
     private ScrollView scroll;
-    private LinearLayout board,preferences;
+    private LinearLayout board,preferences,vpnFields;
+    private Button simple,advanced,vpn,proxy,reveal;
+    private TextView scope,password;
+    private long revealUntil;
     private Button addServer,lang,connect,pause,refresh,manage;
     private TextView status,timer,endpoint,detail,note,warnings;
     private PhoneUi.Power power;
@@ -131,7 +134,7 @@ public final class MainActivity extends Activity {
         main.removeCallbacks(tick);tick.run();
     }
     @Override protected void onPause(){
-        visible=false;main.removeCallbacks(tick);super.onPause();
+        visible=false;hidePassword();main.removeCallbacks(tick);super.onPause();
     }
     @Override protected void onDestroy(){
         if(current!=null)current.dismiss();
@@ -229,9 +232,23 @@ public final class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         return t;
     }
-    private PhoneUi.Setting setting(String name,Runnable action){
+    private PhoneUi.Setting setting(LinearLayout parent,String name,Runnable action){
         PhoneUi.Setting row=ui.new Setting(name,action);
-        return ui.add(preferences,row,0);
+        return ui.add(parent,row,0);
+    }
+    private void hidePassword(){
+        revealUntil=0;
+        if(password!=null){password.setText("");display(password,false);}
+    }
+    private void switchOption(boolean level,boolean value){
+        if(!editable() || (level?config.advanced:config.proxy)==value)return;
+        saveEdit(s->{if(level)s.advanced=value;else s.proxy=value;return 0;},false);
+    }
+    private void highlight(Button b,boolean active){
+        if(b.isSelected()==active)return;
+        b.setSelected(active);
+        b.setTextColor(active?PAPER:WHITE);
+        ui.touch(b,active?WHITE:FIELD,12);
     }
     private void build(){
         scroll=new ScrollView(this);
@@ -283,24 +300,41 @@ public final class MainActivity extends Activity {
         note.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         warnings=ui.add(board,ui.text("",13,GRAY,false),9);
         preferences=ui.panel(board);
-        TextView title=ui.add(preferences,ui.heading(tr("Подключение","Connection")),0);
-        title.setPadding(ui.dp(4),0,0,ui.dp(4));
-        server=setting(tr("Сервер и пинг","Server and ping"),this::pickServer);
+        LinearLayout level=ui.add(preferences,ui.box(true),0);
+        simple=ui.button(tr("Простой","Simple"),false,()->switchOption(true,false));
+        advanced=ui.button(tr("Продвинутый","Advanced"),false,()->switchOption(true,true));
+        ui.flex(level,simple,0);ui.flex(level,advanced,6);
+        ui.add(preferences,ui.heading(tr("Подключение","Connection")),15);
+        LinearLayout modes=ui.add(preferences,ui.box(true),10);
+        vpn=ui.button("VPN",false,()->switchOption(false,false));
+        proxy=ui.button(tr("Прокси","Proxy"),false,()->switchOption(false,true));
+        ui.flex(modes,vpn,0);ui.flex(modes,proxy,6);
+        scope=ui.add(preferences,ui.text("",13,GRAY,false),10);
+        reveal=ui.add(preferences,ui.button("",false,()->{
+            if(revealUntil==0)revealUntil=SystemClock.elapsedRealtime()+20000;
+            else hidePassword();
+            update();
+        }),8);
+        password=central(preferences,"",15,WHITE,true,8);
+        password.setSaveEnabled(false);
+        password.setTypeface(android.graphics.Typeface.MONOSPACE);
+        server=setting(preferences,tr("Сервер и пинг","Server and ping"),this::pickServer);
         LinearLayout tools=ui.add(preferences,ui.box(true),3);
         manage=ui.button(tr("Управление","Manage"),false,this::manageProfiles);
         refresh=ui.button(tr("Обновить","Refresh"),false,this::refreshProfiles);
         ui.flex(tools,manage,0);ui.flex(tools,refresh,8);
-        rule=setting(tr("Через VPN","Route through VPN"),this::chooseRule);
-        applications=setting(tr("Приложения","Applications"),this::pickApplications);
-        ui.line(preferences);
-        dnsRow=setting(tr("DNS через VPN","DNS through VPN"),()->choose("DNS",RESOLVERS,config.dns,
+        vpnFields=ui.add(preferences,ui.box(false),0);
+        rule=setting(vpnFields,tr("Через VPN","Route through VPN"),this::chooseRule);
+        applications=setting(vpnFields,tr("Приложения","Applications"),this::pickApplications);
+        ui.line(vpnFields);
+        dnsRow=setting(vpnFields,tr("DNS через VPN","DNS through VPN"),()->choose("DNS",RESOLVERS,config.dns,
                 tr("Сервер для DNS-запросов внутри туннеля.","Resolver for DNS queries inside the tunnel."),n->saveEdit(s->{s.dns=n;return 0;},false)));
-        ui.line(preferences);
-        mtuRow=setting("MTU",this::chooseMtu);
-        ui.line(preferences);
-        fragmentRow=setting(tr("Фрагментация TLS","TLS fragmentation"),this::chooseFragment);
+        ui.line(vpnFields);
+        mtuRow=setting(vpnFields,"MTU",this::chooseMtu);
+        ui.line(vpnFields);
+        fragmentRow=setting(preferences,tr("Фрагментация TLS","TLS fragmentation"),this::chooseFragment);
         bootRow=ui.add(ui.panel(board),ui.new Setting(tr("Автозапуск VPN","VPN startup"),this::chooseStartup),0);
-        central(board,"J0Vpn  ·  0.3.4",12,0xff999999,false,17);
+        central(board,"J0Vpn  ·  0.3.6",12,0xff999999,false,17);
         ui.install(scroll);update();
     }
     private static void set(TextView target,String value){
@@ -336,7 +370,8 @@ public final class MainActivity extends Activity {
         set(timer,elapsed+(now==UP?"  ·  "+tr("Пинг ","Ping ")+kind+" "+(ping>=0?ping+tr(" мс"," ms"):"—"):""));
         set(endpoint,live && !TextUtils.isEmpty(currentName)?currentName:
                 has?p.name:tr("Сервер не выбран","No server selected"));
-        set(detail,has?profileInfo(p):tr("Ссылка или подписка","Link or subscription"));
+        String mode=(live?proxyMode:config!=null && config.proxy)?tr("Прокси","Proxy"):"VPN";
+        set(detail,config!=null && config.advanced && has?mode+"  ·  "+profileInfo(p):mode);
         String action=live?(now==CONNECTING?cancel():tr("Отключить","Disconnect")):
                 config==null?(busy?tr("Загрузка…","Loading…"):tr("Повторить","Try again")):
                 has?tr("Подключить","Connect"):tr("Добавить сервер","Add server");
@@ -348,7 +383,8 @@ public final class MainActivity extends Activity {
         if(msg.isEmpty() && now==ERROR)msg=TextUtils.isEmpty(message)?
                 tr("Проверьте сервер и доступ к сети.","Check the selected server and your network."):message;
         if(msg.isEmpty() && (now==UP || now==PAUSED))
-            msg=tr("Пауза отключает VPN, прямой доступ возможен.","Pausing turns off VPN. Direct network access is possible.");
+            msg=proxyMode?tr("На паузе прокси выключен. При возобновлении пароль изменится.","Pausing stops the proxy. The password changes when you resume."):
+                    tr("Пауза отключает VPN, прямой доступ возможен.","Pausing turns off VPN. Direct network access is possible.");
         set(note,msg);display(note,!msg.isEmpty());
         String alert="";
         if(live){
@@ -362,8 +398,26 @@ public final class MainActivity extends Activity {
         ui.enable(bootRow,!busy && !awaiting && (startOnBoot || (config!=null && config.readyForBoot())));
         bootRow.show(startOnBoot?tr("После перезагрузки и разблокировки","After restart and unlock"):tr("Выключен","Off"));
         display(preferences,config!=null);
+        display((View)bootRow.getParent(),config!=null && config.advanced && !config.proxy);
+        boolean available=now==UP && proxyMode && !proxyPassword.isEmpty();
+        display(reveal,available);
+        if(!available || SystemClock.elapsedRealtime()>=revealUntil){
+            if(revealUntil!=0 || password.getVisibility()!=View.GONE)hidePassword();
+        }else{
+            set(password,proxyPassword);display(password,true);
+        }
+        set(reveal,revealUntil==0?tr("Показать пароль","Show password"):tr("Скрыть пароль","Hide password"));
         if(config==null)return;
-        for(View control:new View[]{server,manage,refresh,rule,applications,dnsRow,mtuRow})ui.enable(control,edit);
+        for(View control:new View[]{server,manage,refresh,rule,applications,dnsRow,mtuRow,simple,advanced,vpn,proxy})ui.enable(control,edit);
+        highlight(simple,!config.advanced);highlight(advanced,config.advanced);
+        highlight(vpn,!config.proxy);highlight(proxy,config.proxy);
+        display(vpnFields,config.advanced && !config.proxy);
+        display(fragmentRow,config.advanced);
+        display(scope,config.proxy || !config.advanced);
+        set(scope,config.proxy?
+                tr("Только для приложений с настройкой прокси. HTTP / SOCKS5 · 127.0.0.1:10888 · логин j0vp. Пароль доступен после подключения.",
+                   "Only apps configured to use the proxy. HTTP / SOCKS5 · 127.0.0.1:10888 · username j0vp. Password available after connecting."):
+                "VPN · "+rules()[config.policy]+(config.policy==0?"":tr(". Список меняется в продвинутом режиме.",". Edit the app list in Advanced mode.")));
         String score=has&&!running()?pingLabel(p):"";
         server.show(has?p.name+(score.isEmpty()?"":"   ·   "+score):tr("Добавить сервер","Add server"));
         display(manage,has || hasSub());display(refresh,hasSub());
@@ -383,11 +437,11 @@ public final class MainActivity extends Activity {
         if(running()){send(STOP);return;}
         if(config==null){load();return;}
         if(selected()==null){importSheet();return;}
-        if(config.policy!=0 && config.apps.isEmpty()){pickApplications();return;}
+        if(!config.proxy && config.policy!=0 && config.apps.isEmpty()){pickApplications();return;}
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED && !asked){
-            PhoneUi.Sheet sheet=ui.new Sheet(tr("Управление VPN","VPN controls"));
-            ui.add(sheet.body,ui.text(tr("Разрешите уведомления, чтобы видеть пинг и управлять VPN из шторки. Без разрешения используйте кнопки в приложении.",
-                    "Allow notifications to see latency and control your VPN from the notification shade. Without permission, use the app controls."),15,GRAY,false),14);
+            PhoneUi.Sheet sheet=ui.new Sheet(tr("Управление подключением","Connection controls"));
+            ui.add(sheet.body,ui.text(tr("Разрешите уведомления, чтобы видеть пинг и управлять подключением из шторки. Без разрешения используйте кнопки в приложении.",
+                    "Allow notifications to see latency and control the connection from the notification shade. Without permission, use the app controls."),15,GRAY,false),14);
             sheet.action(tr("Без них","Skip"),false,()->{sheet.close();asked=true;prepare(START);});
             sheet.action(tr("Разрешить","Allow"),true,()->{
                 sheet.close();asked=true;pending=START;awaiting=true;update();
@@ -405,7 +459,7 @@ public final class MainActivity extends Activity {
     private void prepare(String command){
         pending=command;awaiting=true;approved=false;
         try{
-            Intent permission=VpnService.prepare(this);
+            Intent permission=config!=null && config.proxy?null:VpnService.prepare(this);
             if(permission!=null)startActivityForResult(permission,REQUEST_VPN);
             else {approved=true;sendPending();}
             update();
@@ -425,7 +479,7 @@ public final class MainActivity extends Activity {
     private void send(String action){
         feedback="";previousState=state;awaiting=true;
         waitUntil=SystemClock.elapsedRealtime()+3500;
-        VpnController.command(this,action);update();
+        VpnController.command(this,action,config!=null && config.proxy);update();
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(code,permissions,grants);

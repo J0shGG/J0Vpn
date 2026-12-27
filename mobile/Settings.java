@@ -14,6 +14,7 @@ import org.json.JSONObject;
 /** One authenticated snapshot. A subscription occupies a prefix of the list. */
 final class Settings {
     boolean english = !"ru".equals(Locale.getDefault().getLanguage());
+    boolean advanced,proxy;
     int policy, dns, mtu=1400, fragment, selected;
     final List<Profile> profiles=new ArrayList<>();
     final Set<String> apps=new LinkedHashSet<>();
@@ -62,6 +63,7 @@ final class Settings {
         for(Profile p:profiles)links.put(p.link);
         for(String app:apps)packages.put(app);
         return new JSONObject().put("version",1).put("english",english).put("policy",policy)
+                .put("advanced",advanced).put("proxy",proxy)
                 .put("dns",dns).put("mtu",mtu).put("fragment",fragment).put("selected",selected)
                 .put("subscription",subscription).put("remote",remote)
                 .put("links",links).put("apps",packages).toString();
@@ -71,6 +73,7 @@ final class Settings {
         require(o.getInt("version")==1);
         Settings s=new Settings();
         s.english=o.getBoolean("english");
+        s.advanced=o.optBoolean("advanced",false); s.proxy=o.optBoolean("proxy",false);
         s.policy=o.getInt("policy"); s.dns=o.getInt("dns"); s.mtu=o.getInt("mtu");
         s.fragment=o.getInt("fragment"); s.selected=o.getInt("selected");
         s.subscription=o.getString("subscription"); s.remote=o.getInt("remote");
@@ -86,7 +89,7 @@ final class Settings {
     }
     boolean readyForBoot(){
         Profile p=selectedProfile();
-        return p!=null && (policy==0 || !apps.isEmpty()) && (fragment==0 || p.canFragment());
+        return !proxy && p!=null && (policy==0 || !apps.isEmpty()) && (fragment==0 || p.canFragment());
     }
     int importText(String input) throws Exception {
         require(input!=null && input.length()<=2_000_000);

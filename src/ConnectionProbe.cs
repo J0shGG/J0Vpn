@@ -26,7 +26,7 @@ internal static class ConnectionProbe {
         if(req.Proxy.IsBypassed(req.RequestUri)||req.Proxy.GetProxy(req.RequestUri)!=local)
             throw new InvalidOperationException();
         req.Method="HEAD";
-        req.UserAgent="J0Vpn/0.3.4";
+        req.UserAgent="J0Vpn/0.3.6";
         req.AllowAutoRedirect=false;
         req.KeepAlive=false;
         req.MaximumResponseHeadersLength=64;

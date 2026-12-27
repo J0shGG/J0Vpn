@@ -20,12 +20,16 @@ import org.json.JSONObject;
 
 /** All lifecycle methods are serialized by VpnController. */
 final class CoreEngine implements AutoCloseable {
-    private static volatile VpnService activeService;
+    private static volatile CoreEngine active;
     private static boolean initialized;
     private static final DialerController PROTECT=fd->{
-        VpnService current=activeService;
-        return current!=null && fd>=0 && fd<=Integer.MAX_VALUE && current.protect((int)fd);
+        // libXray retains these callbacks across sessions. Only a VPN owns a TUN.
+        CoreEngine current=active;
+        return current!=null && fd>=0 && fd<=Integer.MAX_VALUE &&
+                (current.proxy || current.service.protect((int)fd));
     };
+    private VpnService service;
+    private boolean proxy;
     private ParcelFileDescriptor tunnel;
     private InetAddress address;
     private int port;
@@ -42,14 +46,29 @@ final class CoreEngine implements AutoCloseable {
     private static JSONObject invoke(String method,String config) throws Exception {
         return TunnelConfig.response(LibXray.invoke(TunnelConfig.request(method,config)));
     }
-    void start(VpnService service,Settings s,Profile profile) throws Exception {
-        if(activeService!=null || started || tunnel!=null)throw new IllegalStateException();
-        if(s.policy<0||s.policy>2||s.apps.size()>100||(s.policy!=0&&s.apps.isEmpty()))
+    void start(VpnService service,Settings s,Profile profile,String password) throws Exception {
+        if(active!=null || started || tunnel!=null)throw new IllegalStateException();
+        proxy=s.proxy;
+        if(!proxy && (s.policy<0||s.policy>2||s.apps.size()>100||(s.policy!=0&&s.apps.isEmpty())))
             throw new IllegalArgumentException("Invalid app selection");
         if(s.fragment!=0&&!profile.canFragment())throw new IllegalArgumentException("Fragment setting");
         address=NetworkAccess.resolve(profile.host);
         port=profile.port; udp="hysteria2".equals(profile.protocol);
         prepare(service);
+        try{
+            String config=proxy?TunnelConfig.proxy(profile,address.getHostAddress(),s.fragment,password)
+                    :vpnConfig(service,s,profile);
+            this.service=service;
+            active=this;
+            started=true;
+            invoke("runXray",config);
+            if(!running())throw new IOException("Network engine stopped");
+        }catch(Exception|LinkageError failure){
+            close();
+            throw failure;
+        }
+    }
+    private String vpnConfig(VpnService service,Settings s,Profile profile) throws Exception {
         VpnService.Builder b=service.new Builder();
         b.setSession("J0Vpn").setMtu(s.mtu).setBlocking(false)
                 .addAddress("172.29.231.1",30).addAddress("fd8a:5c31:8::1",126)
@@ -64,22 +83,13 @@ final class CoreEngine implements AutoCloseable {
             b.addDisallowedApplication(service.getPackageName());
             if(s.policy==2)for(String pkg:s.apps)b.addDisallowedApplication(pkg);
         }
-        try{
-            tunnel=b.establish();
-            if(tunnel==null)throw new IOException("VPN permission unavailable");
-            activeService=service;
-            String config=TunnelConfig.build(profile,address.getHostAddress(),tunnel.getFd(),s.mtu,s.dns,s.fragment);
-            // libXray v26.12.22 duplicates the descriptor and keeps the original owned by us.
-            started=true;
-            invoke("runXray",config);
-            if(!running())throw new IOException("VPN engine stopped");
-        }catch(Exception|LinkageError failure){
-            close();
-            throw failure;
-        }
+        tunnel=b.establish();
+        if(tunnel==null)throw new IOException("VPN permission unavailable");
+        // libXray v26.12.22 duplicates the descriptor and keeps the original owned by us.
+        return TunnelConfig.build(profile,address.getHostAddress(),tunnel.getFd(),s.mtu,s.dns,s.fragment);
     }
     boolean running(){
-        if(!started||tunnel==null||!tunnel.getFileDescriptor().valid())return false;
+        if(!started||(!proxy&&(tunnel==null||!tunnel.getFileDescriptor().valid())))return false;
         try{
             JSONObject data=invoke("getXrayState",null);
             return data!=null && data.optBoolean("running",false);
@@ -92,21 +102,20 @@ final class CoreEngine implements AutoCloseable {
         }catch(Exception|LinkageError e){failed=true;}
         finally{
             started=false;
-            activeService=null;
+            if(active==this)active=null;
             if(tunnel!=null)try{tunnel.close();}catch(IOException e){failed=true;}
             tunnel=null;address=null;
         }
         if(failed)throw new IllegalStateException("Failed to confirm VPN shutdown");
     }
     int latencyMs(){
-        VpnService service=activeService;
-        if(!started||service==null||address==null)return -1;
-        return measure(service,address,port,udp);
+        if(!started||address==null)return -1;
+        return measure(proxy?null:service,address,port,udp);
     }
     static int probe(Profile profile){
         try{
             InetAddress ip=NetworkAccess.resolve(profile.host);
-            if(Thread.currentThread().isInterrupted()||activeService!=null)return -1;
+            if(Thread.currentThread().isInterrupted()||active!=null)return -1;
             return measure(null,ip,profile.port,"hysteria2".equals(profile.protocol));
         }catch(Exception ignored){return -1;}
     }

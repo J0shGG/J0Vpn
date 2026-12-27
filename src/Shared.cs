@@ -14,7 +14,8 @@ public sealed class Preferences {
     public int SubscribedCount = -1;
     public int Selected, Mode, Stack, Policy;
     public int Dns,Family,Lookup,ProbeTarget,Fragment;
-    public bool StartHidden,ConnectOnLogon,MinimizeToTray;
+    public bool StartHidden,ConnectOnLogon,MinimizeToTray,Advanced;
+    public int LastProxyMode=1;
     public int Mtu = 1400;
     public int Port = 10888;
     public List<string> Apps = new List<string>();
