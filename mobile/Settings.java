@@ -15,10 +15,11 @@ import org.json.JSONObject;
 final class Settings {
     boolean english = !"ru".equals(Locale.getDefault().getLanguage());
     boolean advanced,proxy;
-    int policy, dns, mtu=1400, fragment, selected;
+    int policy, dns, mtu=1400, fragment, selected, quickMode;
     final List<Profile> profiles=new ArrayList<>();
     final Set<String> apps=new LinkedHashSet<>();
-    String subscription="";
+    final Set<String> quickServers=new LinkedHashSet<>();
+    String quickServer="",subscription="";
     private int remote;
 
     static synchronized Settings load(Context c) throws Exception {
@@ -50,6 +51,10 @@ final class Settings {
         require(remote>=0 && remote<=profiles.size());
         require(selected>=0 && selected<Math.max(1,profiles.size()));
         require(policy>=0 && policy<=2 && dns>=0 && dns<=2 && fragment>=0 && fragment<=2);
+        require(quickMode>=QuickConnect.BEST_ALL && quickMode<=QuickConnect.BEST_SELECTED);
+        require(quickServer.isEmpty() || QuickConnect.validId(quickServer));
+        require(quickServers.size()<=500);
+        for(String id:quickServers)require(QuickConnect.validId(id));
         require(mtu==1280 || mtu==1400 || mtu==1500);
         require(apps.size()<=100);
         for(String app:apps)
@@ -59,12 +64,14 @@ final class Settings {
     }
     String encode() throws Exception {
         validate();
-        JSONArray links=new JSONArray(), packages=new JSONArray();
+        JSONArray links=new JSONArray(), packages=new JSONArray(), quick=new JSONArray();
         for(Profile p:profiles)links.put(p.link);
         for(String app:apps)packages.put(app);
+        for(String id:quickServers)quick.put(id);
         return new JSONObject().put("version",1).put("english",english).put("policy",policy)
                 .put("advanced",advanced).put("proxy",proxy)
                 .put("dns",dns).put("mtu",mtu).put("fragment",fragment).put("selected",selected)
+                .put("quickMode",quickMode).put("quickServer",quickServer).put("quickServers",quick)
                 .put("subscription",subscription).put("remote",remote)
                 .put("links",links).put("apps",packages).toString();
     }
@@ -76,11 +83,14 @@ final class Settings {
         s.advanced=o.optBoolean("advanced",false); s.proxy=o.optBoolean("proxy",false);
         s.policy=o.getInt("policy"); s.dns=o.getInt("dns"); s.mtu=o.getInt("mtu");
         s.fragment=o.getInt("fragment"); s.selected=o.getInt("selected");
+        s.quickMode=o.optInt("quickMode",QuickConnect.BEST_ALL);
+        s.quickServer=o.optString("quickServer","");
         s.subscription=o.getString("subscription"); s.remote=o.getInt("remote");
-        JSONArray links=o.getJSONArray("links"), apps=o.getJSONArray("apps");
-        require(links.length()<=500 && apps.length()<=100);
+        JSONArray links=o.getJSONArray("links"), apps=o.getJSONArray("apps"), quick=o.optJSONArray("quickServers");
+        require(links.length()<=500 && apps.length()<=100 && (quick==null || quick.length()<=500));
         for(int i=0;i<links.length();i++)s.profiles.add(new Profile(links.getString(i)));
         for(int i=0;i<apps.length();i++)require(s.apps.add(apps.getString(i)));
+        if(quick!=null)for(int i=0;i<quick.length();i++)require(s.quickServers.add(quick.getString(i)));
         s.validate();
         return s;
     }
@@ -145,7 +155,8 @@ final class Settings {
         resetFragmentIfNeeded();
     }
     void clear(){
-        selected=remote=fragment=0;
+        selected=remote=fragment=quickMode=0;
+        quickServer="";quickServers.clear();
         subscription="";profiles.clear();
     }
     private void resetFragmentIfNeeded(){

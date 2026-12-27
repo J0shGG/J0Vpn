@@ -86,15 +86,17 @@ public final class MainActivity extends Activity {
     private String feedback="";
     private Dialog current;
     private ScrollView scroll;
-    private LinearLayout board,preferences,vpnFields;
+    private LinearLayout board,preferences,vpnFields,quickPanel;
     private Button simple,advanced,vpn,proxy,reveal;
     private TextView scope,password;
     private long revealUntil;
     private Button addServer,lang,connect,pause,refresh,manage;
     private TextView status,timer,transfer,endpoint,detail,note,warnings;
     private PhoneUi.Power power;
-    private PhoneUi.Setting server,rule,applications,dnsRow,mtuRow,fragmentRow,bootRow;
-    private boolean startOnBoot;
+    private PhoneUi.Setting server,rule,applications,dnsRow,mtuRow,fragmentRow,bootRow,quickModeRow,quickServersRow;
+    private boolean startOnBoot,quickConnect,quickProbing;
+    private long quickGeneration;
+    private List<java.util.concurrent.Future<?>> quickJobs;
     private final Runnable tick=new Runnable(){
         public void run(){
             if(!visible)return;
@@ -122,6 +124,7 @@ public final class MainActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         english=!"ru".equals(Locale.getDefault().getLanguage());
         ui=new PhoneUi(this);
+        quickConnect=getIntent().getBooleanExtra(QuickTileService.EXTRA_QUICK_CONNECT,false);
         if(saved!=null){
             pending=saved.getString("pending");
             awaiting=pending!=null;
@@ -137,14 +140,23 @@ public final class MainActivity extends Activity {
         out.putString("pending",pending);
         out.putBoolean("asked",asked);
     }
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);setIntent(intent);
+        if(intent.getBooleanExtra(QuickTileService.EXTRA_QUICK_CONNECT,false)){
+            quickConnect=true;
+            if(config!=null && !busy && visible)beginQuickConnect();
+        }
+    }
     @Override protected void onResume(){
         super.onResume();visible=true;startOnBoot=BootReceiver.enabled(this);
         main.removeCallbacks(tick);tick.run();
+        if(quickConnect && config!=null && !busy)beginQuickConnect();
     }
     @Override protected void onPause(){
-        visible=false;hidePassword();main.removeCallbacks(tick);super.onPause();
+        visible=false;hidePassword();main.removeCallbacks(tick);cancelQuickProbe();super.onPause();
     }
     @Override protected void onDestroy(){
+        cancelQuickProbe();
         if(current!=null)current.dismiss();
         main.removeCallbacksAndMessages(null);super.onDestroy();
     }
@@ -187,7 +199,8 @@ public final class MainActivity extends Activity {
                     if(!alive())return;
                     config=s;busy=false;english=s.english;feedback="";
                     build();
-                    if(approved && pending!=null)sendPending();
+                    if(quickConnect)beginQuickConnect();
+                    else if(approved && pending!=null)sendPending();
                 });
             }catch(Exception e){
                 main.post(()->{
@@ -231,10 +244,17 @@ public final class MainActivity extends Activity {
     }
 
     private interface Edit {int apply(Settings next) throws Exception;}
-    private void saveEdit(Edit edit,boolean importing){
+    private void saveEdit(Edit edit,boolean importing){saveEdit(edit,importing,false);}
+    private void saveEdit(Edit edit,boolean importing,boolean quiet){saveEdit(edit,importing,quiet,null);}
+    private void saveEdit(Edit edit,boolean importing,boolean quiet,Runnable success){
         if(!editable())return;
-        busy=true;feedback=importing?tr("Загрузка серверов…","Loading servers…"):tr("Сохранение…","Saving…");
-        update();Context app=getApplicationContext();
+        busy=true;
+        // Mode switches keep the current layout and controls steady until the save completes.
+        if(!quiet){
+            feedback=importing?tr("Загрузка серверов…","Loading servers…"):tr("Сохранение…","Saving…");
+            update();
+        }
+        Context app=getApplicationContext();
         IO.execute(()->{
             try{
                 Settings next=Settings.load(app);
@@ -252,6 +272,9 @@ public final class MainActivity extends Activity {
                     feedback=importing?tr("Серверов в списке: ","Servers: ")+config.profiles.size()+
                         tr(". Пропущено: ",". Skipped: ")+skipped:"";
                     if(changeLanguage)build();else update();
+                    QuickTileService.refresh(this);
+                    if(success!=null)success.run();
+                    if(quickConnect && !busy)beginQuickConnect();
                 });
             }catch(Exception e){
                 main.post(()->{
@@ -280,7 +303,16 @@ public final class MainActivity extends Activity {
     }
     private void switchOption(boolean level,boolean value){
         if(!editable() || (level?config.advanced:config.proxy)==value)return;
-        saveEdit(s->{if(level)s.advanced=value;else s.proxy=value;return 0;},false);
+        saveEdit(s->{
+            if(level){
+                s.advanced=value;
+                if(!value && s.proxy)s.policy=0;
+            }else{
+                s.proxy=value;
+                if(value && !s.advanced)s.policy=0;
+            }
+            return 0;
+        },false,true);
     }
     private void highlight(Button b,boolean active){
         if(b.isSelected()==active)return;
@@ -373,8 +405,11 @@ public final class MainActivity extends Activity {
         mtuRow=setting(vpnFields,"MTU",this::chooseMtu);
         ui.line(vpnFields);
         fragmentRow=setting(preferences,tr("Фрагментация TLS","TLS fragmentation"),this::chooseFragment);
+        quickPanel=ui.panel(board);
+        quickModeRow=setting(quickPanel,tr("Быстрое подключение","Quick connect"),this::chooseQuickMode);
+        quickServersRow=setting(quickPanel,"",this::pickQuickTarget);
         bootRow=ui.add(ui.panel(board),ui.new Setting(tr("Автозапуск VPN","VPN startup"),this::chooseStartup),0);
-        central(board,"J0Vpn  ·  0.3.7",12,0xff999999,false,17);
+        central(board,"J0Vpn  ·  0.3.8",12,0xff999999,false,17);
         ui.install(scroll);update();
     }
     private static void set(TextView target,String value){
@@ -424,10 +459,12 @@ public final class MainActivity extends Activity {
         display(pause,now==UP || now==PAUSED);
         ui.enable(power,!busy && !awaiting);ui.enable(connect,!busy && !awaiting);ui.enable(pause,!busy && !awaiting);
         String msg=feedback;
-        if(msg.isEmpty() && now==ERROR)msg=TextUtils.isEmpty(message)?
-                tr("Проверьте сервер и доступ к сети.","Check the selected server and your network."):message;
+        if(msg.isEmpty() && now==ERROR)msg=(TextUtils.isEmpty(message)?
+                tr("Проверьте сервер и доступ к сети.","Check the selected server and your network."):message)+
+                tr(" Подключение отключено, возможен прямой доступ."," The connection is off. Direct network access is possible.");
         if(msg.isEmpty() && (now==UP || now==PAUSED))
-            msg=proxyMode?tr("На паузе прокси выключен. При возобновлении пароль изменится.","Pausing stops the proxy. The password changes when you resume."):
+            msg=proxyMode?tr("На паузе системный прокси отключается, возможен прямой доступ. При возобновлении пароль изменится.",
+                    "Pausing turns off the system proxy. Direct network access is possible. The password changes when you resume."):
                     tr("Пауза отключает VPN, прямой доступ возможен.","Pausing turns off VPN. Direct network access is possible.");
         set(note,msg);display(note,!msg.isEmpty());
         String alert="";
@@ -441,7 +478,7 @@ public final class MainActivity extends Activity {
         ui.enable(lang,edit);ui.enable(addServer,edit);
         ui.enable(bootRow,!busy && !awaiting && (startOnBoot || (config!=null && config.readyForBoot())));
         bootRow.show(startOnBoot?tr("После перезагрузки и разблокировки","After restart and unlock"):tr("Выключен","Off"));
-        display(preferences,config!=null);
+        display(preferences,config!=null);display(quickPanel,config!=null);
         display((View)bootRow.getParent(),config!=null && config.advanced && !config.proxy);
         boolean available=now==UP && proxyMode && !proxyPassword.isEmpty();
         display(reveal,available);
@@ -453,16 +490,22 @@ public final class MainActivity extends Activity {
         set(reveal,revealUntil==0?tr("Показать пароль","Show password"):tr("Скрыть пароль","Hide password"));
         offerUpdate();
         if(config==null)return;
-        for(View control:new View[]{server,manage,refresh,rule,applications,dnsRow,mtuRow,simple,advanced,vpn,proxy})ui.enable(control,edit);
+        for(View control:new View[]{server,manage,refresh,rule,applications,dnsRow,mtuRow,simple,advanced,vpn,proxy,quickModeRow,quickServersRow})ui.enable(control,edit);
         highlight(simple,!config.advanced);highlight(advanced,config.advanced);
         highlight(vpn,!config.proxy);highlight(proxy,config.proxy);
-        display(vpnFields,config.advanced && !config.proxy);
+        display(vpnFields,config.advanced);
         display(fragmentRow,config.advanced);
         display(scope,config.proxy || !config.advanced);
         set(scope,config.proxy?
-                tr("Только для приложений с настройкой прокси. HTTP / SOCKS5 · 127.0.0.1:10888 · логин j0vp. Пароль доступен после подключения.",
-                   "Only apps configured to use the proxy. HTTP / SOCKS5 · 127.0.0.1:10888 · username j0vp. Password available after connecting."):
+                tr("Системный прокси · "+rules()[config.policy]+". Android применяет это правило к приложениям."+
+                        (config.policy==0 || config.advanced?"":" Список меняется в продвинутом режиме.")+
+                        "\nHTTP / SOCKS5 · 127.0.0.1:10888 · логин j0vp. Пароль доступен после подключения.",
+                   "System proxy · "+rules()[config.policy]+". Android applies this rule to apps."+
+                        (config.policy==0 || config.advanced?"":" Edit the app list in Advanced mode.")+
+                        "\nHTTP / SOCKS5 · 127.0.0.1:10888 · username j0vp. Password available after connecting."):
                 "VPN · "+rules()[config.policy]+(config.policy==0?"":tr(". Список меняется в продвинутом режиме.",". Edit the app list in Advanced mode.")));
+        set(rule.label,config.proxy?tr("Через прокси","Route through proxy"):tr("Через VPN","Route through VPN"));
+        set(dnsRow.label,config.proxy?tr("DNS через прокси","DNS through proxy"):tr("DNS через VPN","DNS through VPN"));
         String score=has&&!running()?pingLabel(p):"";
         server.show(has?p.name+(score.isEmpty()?"":"   ·   "+score):tr("Добавить сервер","Add server"));
         display(manage,has || hasSub());display(refresh,hasSub());
@@ -471,9 +514,79 @@ public final class MainActivity extends Activity {
         applications.show(config.apps.isEmpty()?tr("Выбрать приложения","Select apps"):
                 tr("Выбрано: ","Selected: ")+config.apps.size());
         dnsRow.show(RESOLVERS[config.dns]);mtuRow.show(Integer.toString(config.mtu));
+        quickModeRow.show(quickModes()[config.quickMode]);
+        display(quickServersRow,config.quickMode!=QuickConnect.BEST_ALL);
+        set(quickServersRow.label,config.quickMode==QuickConnect.SPECIFIC?tr("Сервер плитки","Tile server"):tr("Серверы плитки","Tile servers"));
+        if(config.quickMode==QuickConnect.SPECIFIC){
+            int index=QuickConnect.specificIndex(config);
+            quickServersRow.show(index<0?tr("Выбрать сервер","Select server"):NotificationUi.label(config.profiles.get(index).name,english));
+        }else{
+            int count=QuickConnect.candidates(config).size();
+            quickServersRow.show(count==0?tr("Выбрать серверы","Select servers"):tr("Выбрано: ","Selected: ")+count);
+        }
         ui.enable(fragmentRow,edit && has && p.canFragment());
         fragmentRow.show(!has?tr("Сначала выберите сервер","Select a server first"):
                 !p.canFragment()?tr("Недоступна для профиля","Unavailable for this profile"):fragments()[config.fragment]);
+    }
+
+    private void beginQuickConnect(){
+        if(!quickConnect || busy || config==null || !visible || !alive())return;
+        quickConnect=false;
+        if(running())return;
+        List<Integer> candidates=QuickConnect.candidates(config);
+        if(candidates.isEmpty()){
+            if(config.profiles.isEmpty())importSheet();
+            else tell(config.quickMode==QuickConnect.SPECIFIC?
+                    tr("Сервер быстрого подключения недоступен. Выберите другой в настройках.","The quick connect server is unavailable. Choose another one in Settings."):
+                    tr("Выберите серверы быстрого подключения в настройках.","Choose quick connect servers in Settings."));
+            QuickTileService.refresh(this);return;
+        }
+        if(config.quickMode==QuickConnect.SPECIFIC){selectQuickProfile(candidates.get(0));return;}
+        quickProbing=true;busy=true;feedback=tr("Выбор лучшего сервера…","Selecting the fastest server…");update();
+        QuickTileService.selecting(this,true);
+        final long token=++quickGeneration;
+        final java.util.Map<Integer,Integer> measured=new java.util.HashMap<>();
+        final int[] remaining={candidates.size()};
+        quickJobs=new ArrayList<>();
+        for(int index:candidates){
+            Profile profile=config.profiles.get(index);
+            quickJobs.add(PINGS.submit(()->{
+                int ms;
+                try{ms=running()?-1:measureLatency.applyAsInt(profile);}catch(RuntimeException unavailable){ms=-1;}
+                final int value=ms;
+                main.post(()->{
+                    if(token!=quickGeneration || !alive() || !quickProbing)return;
+                    measured.put(index,value);
+                    if(--remaining[0]!=0)return;
+                    quickProbing=false;quickJobs=null;busy=false;
+                    QuickTileService.selecting(this,false);
+                    int best=QuickConnect.best(config,measured);
+                    if(best<0){tell(tr("Ни один сервер не ответил. Подключение не начато.","No servers replied. Connection was not started."));return;}
+                    selectQuickProfile(best);
+                });
+            }));
+        }
+    }
+    private void cancelQuickProbe(){
+        ++quickGeneration;
+        if(quickJobs!=null){for(java.util.concurrent.Future<?> job:quickJobs)job.cancel(true);quickJobs=null;}
+        if(quickProbing){
+            quickProbing=false;busy=false;feedback="";
+            QuickTileService.selecting(this,false);
+        }
+    }
+    private void selectQuickProfile(int index){
+        if(!visible || !alive() || running())return;
+        feedback="";
+        if(config.selected==index){toggle();return;}
+        final String link=config.profiles.get(index).link;
+        saveEdit(s->{
+            int selected=QuickConnect.indexOfLink(s,link);
+            if(selected<0)throw new IllegalArgumentException("Quick profile unavailable");
+            s.selected=selected;return 0;
+        },false,true,()->{
+            if(visible && alive() && !running())toggle();
+        });
     }
 
     private boolean approved;
@@ -482,7 +595,7 @@ public final class MainActivity extends Activity {
         if(running()){send(STOP);return;}
         if(config==null){load();return;}
         if(selected()==null){importSheet();return;}
-        if(!config.proxy && config.policy!=0 && config.apps.isEmpty()){pickApplications();return;}
+        if(config.policy!=0 && config.apps.isEmpty()){pickApplications();return;}
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED && !asked){
             PhoneUi.Sheet sheet=ui.new Sheet(tr("Управление подключением","Connection controls"));
             ui.add(sheet.body,ui.text(tr("Разрешите уведомления, чтобы видеть пинг и управлять подключением из шторки. Без разрешения используйте кнопки в приложении.",
@@ -504,7 +617,7 @@ public final class MainActivity extends Activity {
     private void prepare(String command){
         pending=command;awaiting=true;approved=false;
         try{
-            Intent permission=config!=null && config.proxy?null:VpnService.prepare(this);
+            Intent permission=VpnService.prepare(this);
             if(permission!=null)startActivityForResult(permission,REQUEST_VPN);
             else {approved=true;sendPending();}
             update();
@@ -512,7 +625,9 @@ public final class MainActivity extends Activity {
     }
     private void permissionDenied(){
         awaiting=false;pending=null;approved=false;
-        tell(tr("Android не разрешил запуск VPN.","VPN permission was not granted by Android."));
+        tell(config!=null && config.proxy?
+                tr("Android не разрешил запуск системного прокси через VPN.","VPN permission for the system proxy was not granted by Android."):
+                tr("Android не разрешил запуск VPN.","VPN permission was not granted by Android."));
     }
     private void sendPending(){
         if(busy)return;
@@ -554,13 +669,40 @@ public final class MainActivity extends Activity {
         sheet.action(cancel(),false,sheet::close);show(sheet);
     }
     private void chooseRule(){
-        choose(tr("Через VPN","Route through VPN"),rules(),config.policy,
+        choose(config.proxy?tr("Через прокси","Route through proxy"):tr("Через VPN","Route through VPN"),rules(),config.policy,
+                config.proxy?
+                tr("Выберите, какие приложения Android направляет через системный прокси: все, только выбранные или все кроме выбранных. В список входят приложения с иконкой запуска.",
+                  "Choose which apps Android routes through the system proxy: all, selected only, or all except selected. The list contains launchable apps."):
                 tr("В список входят приложения с иконкой запуска. Если Android блокирует трафик вне VPN, исключённые приложения могут потерять доступ в интернет.",
                   "You can select launchable apps. If Android blocks traffic outside the VPN, excluded apps may lose internet access."),
                 value->{
                     if(value==0)saveEdit(s->{s.policy=0;return 0;},false);
                     else openAppList(value);
                 });
+    }
+    private String[] quickModes(){
+        return new String[]{tr("Лучший из всех","Fastest of all"),tr("Выбранный сервер","Specific server"),tr("Лучший из выбранных","Fastest of selected")};
+    }
+    private void chooseQuickMode(){
+        choose(tr("Быстрое подключение","Quick connect"),quickModes(),config.quickMode,
+                tr("Плитка J0Vpn в быстрых настройках подключает выбранный сервер или измеряет задержку и выбирает лучший. Прямые проверки раскрывают ваш IP серверам.",
+                  "The J0Vpn quick-settings tile connects a chosen server or measures latency and picks the fastest. Direct tests reveal your IP to the servers."),
+                value->{if(value==QuickConnect.BEST_ALL)saveEdit(s->{s.quickMode=value;return 0;},false,true);else openQuickPicker(value);});
+    }
+    private void pickQuickTarget(){if(editable())openQuickPicker(config.quickMode);}
+    private void openQuickPicker(int mode){
+        if(!editable() || mode==QuickConnect.BEST_ALL)return;
+        if(config.profiles.isEmpty()){importSheet();return;}
+        List<Item> rows=new ArrayList<>();
+        Set<String> seen=new HashSet<>();
+        int index=0;
+        for(Profile profile:config.profiles){
+            String id=QuickConnect.id(profile);seen.add(id);
+            rows.add(new Item(profile.name,profileInfo(profile)+"  ·  "+profile.port,index++,id));
+        }
+        if(mode==QuickConnect.BEST_SELECTED)for(String id:config.quickServers)if(!seen.contains(id))
+            rows.add(new Item(tr("Недоступно · снимите выбор","Unavailable · deselect"),id,-1,id));
+        new Picker(rows,mode==QuickConnect.SPECIFIC?0:1,mode).open();
     }
     private void chooseMtu(){
         int at=0;while(at<MTUS.length && MTUS[at]!=config.mtu)at++;
@@ -577,6 +719,7 @@ public final class MainActivity extends Activity {
                 n->saveEdit(s->{s.fragment=n;return 0;},false));
     }
     private void chooseStartup(){
+        if(config==null || config.proxy)return;
         boolean enable=!startOnBoot;
         confirm(tr("Автозапуск VPN","VPN startup"),
                 enable?tr("После перезагрузки и первой разблокировки J0Vpn попробует подключиться к выбранному серверу. До подключения трафик может идти напрямую.",
@@ -681,9 +824,10 @@ public final class MainActivity extends Activity {
 
 
     private static final class Item {
-        final String label,description;
+        final String label,description,key;
         final int index;
-        Item(String name,String info,int id){label=name;description=info;index=id;}
+        Item(String name,String info,int id){this(name,info,id,info);}
+        Item(String name,String info,int id,String stableKey){label=name;description=info;index=id;key=stableKey;}
     }
     private final class Picker extends BaseAdapter {
         final PhoneUi.Sheet sheet;
@@ -692,16 +836,19 @@ public final class MainActivity extends Activity {
         final Set<String> selectedApps;
         final TextView summary,empty;
         final ListView list;
-        final int policy;
+        final int policy,quick;
         final EditText search;
         Button testAll,sort,pickBest;
         boolean sorted;
         int completed;
         List<java.util.concurrent.Future<?>> jobs;
-        Picker(List<Item> items,int ruleIndex){
-            policy=ruleIndex;all=items;
-            selectedApps=policy==0?null:new HashSet<>(config.apps);
-            sheet=ui.new Sheet(policy==0?tr("Выбрать сервер","Select server"):rules()[policy]);
+        Picker(List<Item> items,int ruleIndex){this(items,ruleIndex,0);}
+        Picker(List<Item> items,int ruleIndex,int quickMode){
+            policy=ruleIndex;quick=quickMode;all=items;
+            selectedApps=policy==0?null:new HashSet<>(quick==QuickConnect.BEST_SELECTED?config.quickServers:config.apps);
+            sheet=ui.new Sheet(quick==QuickConnect.SPECIFIC?tr("Сервер быстрого подключения","Quick connect server"):
+                    quick==QuickConnect.BEST_SELECTED?tr("Серверы быстрого подключения","Quick connect servers"):
+                    policy==0?tr("Выбрать сервер","Select server"):rules()[policy]);
             sheet.outer.removeView(sheet.scroller);
             search=field(tr("Поиск","Search"),false);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(MATCH,WRAP);
@@ -747,22 +894,25 @@ public final class MainActivity extends Activity {
                 ui.flex(sheet.footer,testAll,8);
             }
             if(policy!=0)sheet.action(save(),true,()->{
-                for(Item row:all)if(row.index<0 && selectedApps.contains(row.description)){
-                    popup(tr("Снимите выбор недоступных приложений.","Deselect unavailable apps first."));return;
+                for(Item row:all)if(row.index<0 && selectedApps.contains(row.key)){
+                    popup(quick==QuickConnect.BEST_SELECTED?tr("Снимите выбор недоступных серверов.","Deselect unavailable servers first."):
+                            tr("Снимите выбор недоступных приложений.","Deselect unavailable apps first."));return;
                 }
                 if(selectedApps.isEmpty()){
-                    popup(tr("Выберите хотя бы одно приложение.","Select at least one app."));return;
+                    popup(quick==QuickConnect.BEST_SELECTED?tr("Выберите хотя бы один сервер.","Select at least one server."):
+                            tr("Выберите хотя бы одно приложение.","Select at least one app."));return;
                 }
                 Set<String> packages=new HashSet<>(selectedApps);
                 sheet.close();
-                saveEdit(s->{s.policy=policy;s.apps.clear();s.apps.addAll(packages);return 0;},false);
+                if(quick==QuickConnect.BEST_SELECTED)saveEdit(s->{s.quickMode=quick;s.quickServers.clear();s.quickServers.addAll(packages);return 0;},false,true);
+                else saveEdit(s->{s.policy=policy;s.apps.clear();s.apps.addAll(packages);return 0;},false);
             });
             filter("");
         }
         void open(){
             show(sheet);
             if(policy==0){
-                list.setSelection(config.selected);
+                list.setSelection(quick==QuickConnect.SPECIFIC?Math.max(0,QuickConnect.specificIndex(config)):config.selected);
                 sheet.dialog.setOnDismissListener(d->{
                     if(current==d)current=null;
                     stopTests();
@@ -796,7 +946,8 @@ public final class MainActivity extends Activity {
                         if(completed==all.size()){
                             jobs=null;
                             if(autoPick){
-                                Item best=all.get(config.selected);
+                                int selected=quick==QuickConnect.SPECIFIC?QuickConnect.specificIndex(config):config.selected;
+                                Item best=all.get(selected>=0?selected:config.selected);
                                 for(Item row:all)if(order(row)<order(best))best=row;
                                 if(order(best)!=Integer.MAX_VALUE){pick(best);return;}
                                 popup(tr("Ни один сервер не ответил. Выбор сохранён.","No servers replied. Your selection is unchanged."));
@@ -821,7 +972,7 @@ public final class MainActivity extends Activity {
         }
         void count(){
             if(policy!=0){
-                summary.setText(tr("Выбрано: ","Selected: ")+selectedApps.size()+" / 100");return;
+                summary.setText(tr("Выбрано: ","Selected: ")+selectedApps.size()+(quick==QuickConnect.BEST_SELECTED?"":" / 100"));return;
             }
             summary.setText(jobs==null?tr("Серверов · ","Servers · ")+choices.size():tr("Проверено ","Checked ")+completed+" / "+all.size());
             ui.enable(pickBest,jobs==null);
@@ -832,12 +983,15 @@ public final class MainActivity extends Activity {
         void pick(Item row){
             if(policy==0){
                 stopTests();sheet.close();
-                saveEdit(s->{s.selected=row.index;return 0;},false);
+                if(quick==QuickConnect.SPECIFIC)saveEdit(s->{s.quickMode=quick;s.quickServer=row.key;return 0;},false,true);
+                else saveEdit(s->{s.selected=row.index;return 0;},false);
             }else{
-                if(!selectedApps.remove(row.description)){
+                if(!selectedApps.remove(row.key)){
                     if(row.index<0)return;
-                    if(selectedApps.size()>=100){popup(tr("Можно выбрать до 100 приложений.","Choose up to 100 apps."));return;}
-                    selectedApps.add(row.description);
+                    int limit=quick==QuickConnect.BEST_SELECTED?500:100;
+                    if(selectedApps.size()>=limit){popup(quick==QuickConnect.BEST_SELECTED?tr("Можно выбрать до 500 серверов.","Choose up to 500 servers."):
+                            tr("Можно выбрать до 100 приложений.","Choose up to 100 apps."));return;}
+                    selectedApps.add(row.key);
                 }
                 count();notifyDataSetChanged();
             }
@@ -874,7 +1028,7 @@ public final class MainActivity extends Activity {
                 else if(jobs!=null)info="…   ·   "+info;
             }
             ((TextView)controls[1]).setText(info);
-            boolean checked=policy==0?item.index==config.selected:selectedApps.contains(item.description);
+            boolean checked=policy==0?item.index==(quick==QuickConnect.SPECIFIC?QuickConnect.specificIndex(config):config.selected):selectedApps.contains(item.key);
             ((CheckBox)controls[2]).setChecked(checked);
             row.setContentDescription(item.label+", "+info+", "+
                     (checked?tr("Выбрано","Selected"):tr("Не выбрано","Not selected")));

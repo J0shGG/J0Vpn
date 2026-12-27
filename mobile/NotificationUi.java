@@ -73,9 +73,13 @@ final class NotificationUi {
             body = proxy ? (en ? "Paused · Proxy is off" : "Пауза · Прокси выключен")
                     : (en ? "Paused · VPN is off" : "Пауза · VPN выключен");
         } else if (state == VpnController.UP) {
-            String latency = ms < 0 ? "—" : ms + (en ? " ms" : " мс");
-            String active = proxy ? (en ? "Proxy active" : "Прокси включён") : (en ? "VPN active" : "VPN включён");
-            body = active + " · " + (icmp ? "ICMP " : "TCP ") + latency;
+            String notice = PingNotice.body(en, icmp, VpnController.pingNotice, ms);
+            if (notice != null) body = notice;
+            else {
+                String latency = ms < 0 ? "—" : ms + (en ? " ms" : " мс");
+                String active = proxy ? (en ? "Proxy active" : "Прокси включён") : (en ? "VPN active" : "VPN включён");
+                body = active + " · " + (icmp ? "ICMP " : "TCP ") + latency;
+            }
         } else body = proxy ? (en ? "Starting proxy…" : "Запуск прокси…") : (en ? "Connecting…" : "Подключение…");
 
         Intent open = new Intent(c, MainActivity.class)
@@ -96,6 +100,10 @@ final class NotificationUi {
             } else if (state == VpnController.PAUSED) {
                 b.addAction(action(c, android.R.drawable.ic_media_play,
                         en ? "Resume" : "Продолжить", VpnController.RESUME));
+            }
+            if (state == VpnController.UP) {
+                b.addAction(action(c, android.R.drawable.ic_menu_search,
+                        en ? "Ping" : "Пинг", VpnController.PING));
             }
         }
         if (transition == -1 || transition == VpnController.PAUSED) {

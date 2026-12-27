@@ -25,8 +25,10 @@ public final class VpnController extends VpnService {
     public static final String PAUSE = "app.j0vpn.PAUSE";
     public static final String RESUME = "app.j0vpn.RESUME";
     public static final String STOP = "app.j0vpn.STOP";
+    public static final String PING = "app.j0vpn.PING";
     public static final int OFF = 0, CONNECTING = 1, UP = 2, PAUSED = 3, ERROR = 4;
     public static volatile int state = OFF, ping = -1;
+    static volatile int pingNotice = PingNotice.NONE;
     public static volatile String currentName = "", message = "";
     static volatile boolean proxyMode;
     static volatile String proxyPassword = "";
@@ -46,6 +48,7 @@ public final class VpnController extends VpnService {
     }
 
     private static VpnController owner;
+    private static Context application;
     // Keep only a fingerprint while paused, not a copy of the server credentials.
     private static byte[] sessionProfile;
     private static boolean english;
@@ -55,12 +58,19 @@ public final class VpnController extends VpnService {
     private volatile long generation;
     private ScheduledFuture<?> timer, transferTimer;
     private TransferStats.Meter transferMeter = new TransferStats.Meter();
+    private boolean pingBusy;
+    private long pingSequence;
+    private Runnable pingExpiry;
+    // Tests can replace the call, while production still probes the active engine.
+    java.util.function.ToIntFunction<CoreEngine> activeLatency =
+            current -> current == null ? -1 : current.latencyMs();
     // Never access this field from a notification callback or the main thread.
     private CoreEngine engine;
     private final Runnable pausedCheck = this::checkPausedVisibility;
 
     public static void command(Context context, String action, boolean proxy) {
         Context c = context.getApplicationContext();
+        application = c;
         if (Looper.myLooper() != Looper.getMainLooper()) {
             MAIN.post(() -> command(c, action, proxy));
             return;
@@ -69,9 +79,10 @@ public final class VpnController extends VpnService {
             publish(OFF, "");
             return;
         }
-        if (!START.equals(action) && !RESUME.equals(action) &&
+        if (!START.equals(action) && !RESUME.equals(action) && !PING.equals(action) &&
                 !PAUSE.equals(action) && !STOP.equals(action)) return;
         if (RESUME.equals(action) && state != PAUSED) return;
+        if (PING.equals(action) && (owner == null || state != UP)) return;
         Intent intent = new Intent(c, VpnController.class).setAction(action);
         if (START.equals(action) && proxy) intent.putExtra("proxy", true);
         try {
@@ -99,16 +110,20 @@ public final class VpnController extends VpnService {
             sessionProfile = null;
         }
         ping = -1;
+        pingNotice = PingNotice.NONE;
         if (next != UP) rxSpeed = txSpeed = 0;
         since = next == UP ? SystemClock.elapsedRealtime() : 0;
         if (next != UP && next != PAUSED) currentName = "";
         message = status;
         state = next;
+        // Active tiles refresh only when the platform offers a listening tile.
+        if (application != null) QuickTileService.refresh(application);
     }
 
     @Override public void onCreate() {
         super.onCreate();
         owner = this;
+        application = getApplicationContext();
         detectLanguage(this);
     }
 
@@ -118,6 +133,9 @@ public final class VpnController extends VpnService {
             finish(OFF, "");
         } else if (PAUSE.equals(action) && transition == -1 && (state == UP || state == CONNECTING)) {
             finish(PAUSED, "");
+        } else if (PING.equals(action)) {
+            requestPing();
+            if (!foreground) stopSelfResult(startId);
         } else if (transition == -1 && !ended && state != UP && state != CONNECTING &&
                 (START.equals(action) || (RESUME.equals(action) && state == PAUSED))) {
             // A notification resume keeps the paused mode. Boot starts VPN only.
@@ -132,15 +150,15 @@ public final class VpnController extends VpnService {
 
     private void begin(byte[] expectedProfile) {
         MAIN.removeCallbacks(pausedCheck);
+        resetPingNotice();
         final long token = ++generation;
         publish(CONNECTING, "");
         try {
             NotificationUi.channel(this, english);
             android.app.Notification notification = NotificationUi.build(this, english, false, -1);
             if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(NotificationUi.ID, notification, proxyMode
-                        ? ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                        : ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
+                startForeground(NotificationUi.ID, notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
             } else startForeground(NotificationUi.ID, notification);
             foreground = true;
         } catch (RuntimeException denied) {
@@ -175,7 +193,7 @@ public final class VpnController extends VpnService {
                 try { NotificationUi.channel(this, english); } catch (RuntimeException ignored) {}
                 updateNotification();
             });
-            if (!settings.proxy && VpnService.prepare(this) != null) {
+            if (VpnService.prepare(this) != null) {
                 failure(token, "Подтвердите разрешение на VPN в приложении.", "Grant VPN permission in the app.");
                 return;
             }
@@ -223,7 +241,7 @@ public final class VpnController extends VpnService {
     private void measure(long token) {
         if (generation != token || !engineRunning(token)) return;
         int ms;
-        try { ms = engine.latencyMs(); }
+        try { ms = activeLatency.applyAsInt(engine); }
         catch (Exception | LinkageError unavailable) { ms = -1; }
         if (generation != token || (ms < 0 && !engineRunning(token))) return;
         final int value = ms < 0 ? -1 : ms;
@@ -232,6 +250,68 @@ public final class VpnController extends VpnService {
             ping = value;
             updateNotification();
         });
+    }
+
+    private void requestPing() {
+        if (owner != this || ended || transition != -1 || state != UP || !foreground || pingBusy) return;
+        final long token = generation;
+        if (currentName.isEmpty()) {
+            long sequence = replacePingNotice(PingNotice.NO_SERVER);
+            expirePingNotice(token, sequence);
+            return;
+        }
+        pingBusy = true;
+        long sequence = replacePingNotice(PingNotice.MEASURING);
+        WORK.execute(() -> measureManualPing(token, sequence));
+    }
+
+    private void measureManualPing(long token, long sequence) {
+        if (generation != token) return;
+        int ms;
+        // Unlike the periodic health check, a failed manual ping never tears down the session.
+        try { ms = activeLatency.applyAsInt(engine); }
+        catch (Exception | LinkageError unavailable) { ms = -1; }
+        if (generation != token) return;
+        final int value = ms < 0 ? -1 : ms;
+        MAIN.post(() -> {
+            if (!current(token) || sequence != pingSequence || state != UP || transition != -1) return;
+            pingBusy = false;
+            if (value >= 0) ping = value;
+            pingNotice = PingNotice.completed(value);
+            updateNotification();
+            expirePingNotice(token, sequence);
+        });
+    }
+
+    private long replacePingNotice(int notice) {
+        if (pingExpiry != null) {
+            MAIN.removeCallbacks(pingExpiry);
+            pingExpiry = null;
+        }
+        pingNotice = notice;
+        updateNotification();
+        return ++pingSequence;
+    }
+
+    private void expirePingNotice(long token, long sequence) {
+        Runnable expiry = () -> {
+            if (!current(token) || sequence != pingSequence) return;
+            pingExpiry = null;
+            pingNotice = PingNotice.NONE;
+            updateNotification();
+        };
+        pingExpiry = expiry;
+        MAIN.postDelayed(expiry, PingNotice.DISPLAY_MS);
+    }
+
+    private void resetPingNotice() {
+        ++pingSequence;
+        pingBusy = false;
+        pingNotice = PingNotice.NONE;
+        if (pingExpiry != null) {
+            MAIN.removeCallbacks(pingExpiry);
+            pingExpiry = null;
+        }
     }
 
     private void sampleTransfer(long token) {
@@ -296,6 +376,7 @@ public final class VpnController extends VpnService {
         proxyPassword = "";
         MAIN.removeCallbacks(pausedCheck);
         final long token = ++generation;
+        resetPingNotice();
         cancelMeasurements();
         updateNotification();
         WORK.execute(() -> {
@@ -354,6 +435,7 @@ public final class VpnController extends VpnService {
     @Override public void onDestroy() {
         MAIN.removeCallbacks(pausedCheck);
         ++generation;
+        resetPingNotice();
         cancelMeasurements();
         WORK.execute(this::closeEngine);
         if (owner == this) {

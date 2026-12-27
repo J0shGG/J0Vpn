@@ -23,13 +23,11 @@ final class CoreEngine implements AutoCloseable {
     private static volatile CoreEngine active;
     private static boolean initialized;
     private static final DialerController PROTECT=fd->{
-        // libXray retains these callbacks across sessions. Only a VPN owns a TUN.
+        // Every Xray socket must bypass its own TUN, in both VPN and proxy modes.
         CoreEngine current=active;
-        return current!=null && fd>=0 && fd<=Integer.MAX_VALUE &&
-                (current.proxy || current.service.protect((int)fd));
+        return current!=null && fd>=0 && fd<=Integer.MAX_VALUE && current.service.protect((int)fd);
     };
     private VpnService service;
-    private boolean proxy;
     private ParcelFileDescriptor tunnel;
     private InetAddress address;
     private int port;
@@ -48,16 +46,13 @@ final class CoreEngine implements AutoCloseable {
     }
     void start(VpnService service,Settings s,Profile profile,String password) throws Exception {
         if(active!=null || started || tunnel!=null)throw new IllegalStateException();
-        proxy=s.proxy;
-        if(!proxy && (s.policy<0||s.policy>2||s.apps.size()>100||(s.policy!=0&&s.apps.isEmpty())))
-            throw new IllegalArgumentException("Invalid app selection");
+        TunnelConfig.validateSelection(s);
         if(s.fragment!=0&&!profile.canFragment())throw new IllegalArgumentException("Fragment setting");
         address=NetworkAccess.resolve(profile.host);
         port=profile.port; udp="hysteria2".equals(profile.protocol);
         prepare(service);
         try{
-            String config=proxy?TunnelConfig.proxy(profile,address.getHostAddress(),s.fragment,password)
-                    :vpnConfig(service,s,profile);
+            String config=tunnelConfig(service,s,profile,password);
             this.service=service;
             active=this;
             started=true;
@@ -68,7 +63,7 @@ final class CoreEngine implements AutoCloseable {
             throw failure;
         }
     }
-    private String vpnConfig(VpnService service,Settings s,Profile profile) throws Exception {
+    private String tunnelConfig(VpnService service,Settings s,Profile profile,String password) throws Exception {
         VpnService.Builder b=service.new Builder();
         b.setSession("J0Vpn").setMtu(s.mtu).setBlocking(false)
                 .addAddress("172.29.231.1",30).addAddress("fd8a:5c31:8::1",126)
@@ -76,7 +71,7 @@ final class CoreEngine implements AutoCloseable {
                 .addDnsServer(TunnelConfig.resolver(s.dns));
         Intent open=new Intent(service,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         b.setConfigureIntent(PendingIntent.getActivity(service,1,open,PendingIntent.FLAG_IMMUTABLE));
-        // Never mix the Android allow list and deny list. A missing package aborts the start.
+        // Both modes use one list type only. A missing package aborts before Xray starts.
         if(s.policy==1){
             for(String pkg:s.apps)b.addAllowedApplication(pkg);
         }else{
@@ -86,10 +81,12 @@ final class CoreEngine implements AutoCloseable {
         tunnel=b.establish();
         if(tunnel==null)throw new IOException("VPN permission unavailable");
         // libXray v26.12.22 duplicates the descriptor and keeps the original owned by us.
-        return TunnelConfig.build(profile,address.getHostAddress(),tunnel.getFd(),s.mtu,s.dns,s.fragment);
+        int fd=tunnel.getFd();
+        return s.proxy?TunnelConfig.proxy(profile,address.getHostAddress(),fd,s.mtu,s.dns,s.fragment,password)
+                :TunnelConfig.build(profile,address.getHostAddress(),fd,s.mtu,s.dns,s.fragment);
     }
     boolean running(){
-        if(!started||(!proxy&&(tunnel==null||!tunnel.getFileDescriptor().valid())))return false;
+        if(!started||tunnel==null||!tunnel.getFileDescriptor().valid())return false;
         try{
             JSONObject data=invoke("getXrayState",null);
             return data!=null && data.optBoolean("running",false);
@@ -110,7 +107,7 @@ final class CoreEngine implements AutoCloseable {
     }
     int latencyMs(){
         if(!started||address==null)return -1;
-        return measure(proxy?null:service,address,port,udp);
+        return measure(service,address,port,udp);
     }
     static int probe(Profile profile){
         try{

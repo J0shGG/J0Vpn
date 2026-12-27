@@ -43,8 +43,8 @@ try {
         'test\engines.ps1','test\standalone.ps1','test\portable.ps1','test\preview.ps1','test\run.ps1','test\safety.ps1','test\ui.ps1',
         'mobile\AndroidManifest.xml','mobile\ApkTool.java','mobile\BootReceiver.java','mobile\build.ps1','mobile\CoreEngine.java',
         'mobile\ic_launcher.xml','mobile\ic_stat.xml','mobile\libXray-LICENSE.txt','mobile\MainActivity.java','mobile\NetworkAccess.java',
-        'mobile\NOTICE.txt','mobile\NotificationUi.java','mobile\PhoneUi.java','mobile\prepare.mjs','mobile\Profile.java',
-        'mobile\ProfileVault.java','mobile\Settings.java','mobile\styles.xml','mobile\tools.json','mobile\TunnelConfig.java',
+        'mobile\NOTICE.txt','mobile\NotificationUi.java','mobile\PhoneUi.java','mobile\PingNotice.java','mobile\prepare.mjs','mobile\Profile.java',
+        'mobile\ProfileVault.java','mobile\QuickConnect.java','mobile\QuickTileService.java','mobile\Settings.java','mobile\styles.xml','mobile\tools.json','mobile\TunnelConfig.java',
         'mobile\TransferStats.java','mobile\UpdateChecker.java','mobile\VpnController.java','mobile\Xray-core-LICENSE.txt'
     )
     foreach($name in $files){
