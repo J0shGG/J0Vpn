@@ -99,7 +99,7 @@ final class NetworkAccess {
         request.setSSLSocketFactory(new PublicTls(request.getSSLSocketFactory()));
         request.setInstanceFollowRedirects(false);
         request.setUseCaches(false);
-        request.setRequestProperty("User-Agent","J0Vpn/0.3.3 (Android)");
+        request.setRequestProperty("User-Agent","J0Vpn/0.3.4 (Android)");
         request.setRequestProperty("Cache-Control","no-store");
         request.setConnectTimeout(8000);
         request.setReadTimeout(8000);

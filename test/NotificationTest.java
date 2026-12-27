@@ -271,6 +271,51 @@ public class NotificationTest {
             dialog.dismiss();
         }
     }
+    private void waitAutoPick(MainActivity activity) throws Exception {
+        for(int i=0;i<200;i++){
+            shadowOf(Looper.getMainLooper()).idle();
+            if(field(activity,"current")==null){
+                waitEditing(activity);
+                return;
+            }
+            Thread.sleep(10);
+        }
+        fail("Auto-pick did not return to the main screen");
+    }
+    @Test public void pickFastestServer() throws Exception {
+        Settings s=new Settings();s.english=true;
+        s.importText("trojan://synthetic@one.example.org:443#First\ntrojan://synthetic@two.example.org:443#Second\ntrojan://synthetic@three.example.org:443#Third");
+        s.save(app);
+        try(ActivityController<MainActivity> controller=Robolectric.buildActivity(MainActivity.class).setup()){
+            MainActivity a=controller.get();
+            waitEditing(a);
+            java.util.concurrent.atomic.AtomicInteger hits=new java.util.concurrent.atomic.AtomicInteger();
+            a.measureLatency=p->{hits.incrementAndGet();return p.name.equals("First")?-1:p.name.equals("Second")?12:65;};
+            press(a,"server","Pick fastest");waitAutoPick(a);
+            assertEquals(3,hits.get());
+            assertEquals(1,Settings.load(app).selected);
+            a.measureLatency=p->20;
+            press(a,"server","Pick fastest");waitAutoPick(a);
+            assertEquals(1,Settings.load(app).selected);
+            a.measureLatency=p->-1;
+            press(a,"server","Pick fastest");
+            Dialog dialog=(Dialog)field(a,"current");
+            for(int i=0;i<150&&!action(dialog,"Pick fastest").isEnabled();i++){
+                Thread.sleep(10);shadowOf(Looper.getMainLooper()).idle();
+            }
+            assertTrue(action(dialog,"Pick fastest").isEnabled());
+            assertTrue(dialog.isShowing());
+            assertEquals(1,Settings.load(app).selected);
+            a.measureLatency=p->{try{Thread.sleep(1500);}catch(InterruptedException ignored){}return p.name.equals("First")?1:45;};
+            assertTrue(action(dialog,"Pick fastest").performClick());
+            assertTrue(action(dialog,"Stop").performClick());
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(1,Settings.load(app).selected);
+            assertTrue(dialog.isShowing());
+            assertNull(shadowOf(app).getNextStartedService());
+            dialog.dismiss();
+        }
+    }
     @Test public void choicesPersist() throws Exception {
         Settings s=new Settings();s.english=true;
         s.importText("trojan://synthetic@node.example.org:443?sni=localhost#Local");

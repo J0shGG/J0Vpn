@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("J0Vpn")]
 [assembly: AssemblyDescription("VPN and proxy client for Windows")]
 [assembly: AssemblyProduct("J0Vpn")]
-[assembly: AssemblyVersion("0.3.3.0")]
-[assembly: AssemblyFileVersion("0.3.3.0")]
+[assembly: AssemblyVersion("0.3.4.0")]
+[assembly: AssemblyFileVersion("0.3.4.0")]
 
 namespace J0Vpn {
 class App {

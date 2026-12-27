@@ -75,7 +75,8 @@ public partial class PanelUI {
         On("Servers",OpenServers);
         On("CancelServer",CloseServers);
         On("PickServer",ChooseServer);
-        On("PingAll",PingAll);
+        On("PingAll",()=>PingAll(false));
+        On("PickBest",()=>PingAll(true));
         On("SortPing",()=>{byPing=!byPing;FilterServers();});
         X("ServerSearch").TextChanged+=(o,e)=>FilterServers();
         ServerList.SelectionChanged+=(o,e)=>B("PickServer").IsEnabled=ServerList.SelectedItem!=null;
@@ -89,6 +90,8 @@ public partial class PanelUI {
         if(busy||session!=null)return;
         if(servers.Count==0){Open();return;}
         Set("ServerTitle","Выбор сервера","Choose a server");
+        Set("PickBest","Выбрать лучший","Pick fastest");
+        B("PickBest").ToolTip=T("Проверить все серверы и сохранить выбор с наименьшим пингом.","Test all servers and save the one with the lowest ping.");
         Set("PingPrivacy","Проверка идёт напрямую. Серверы увидят ваш IP. Для Hysteria 2 измеряется ICMP, для остальных — время подключения TCP.",
             "Tests contact servers directly and reveal your IP to them. Hysteria 2 uses ICMP. Other servers use TCP connect time.");
         Set("SearchHint","Поиск по названию или протоколу","Search by name or protocol");
@@ -122,7 +125,9 @@ public partial class PanelUI {
         ServerButton();B("Servers").Focus();
     }
     void ChooseServer(){
-        var choice=ServerList.SelectedItem as ServerRow;
+        SaveServer(ServerList.SelectedItem as ServerRow);
+    }
+    void SaveServer(ServerRow choice){
         if(choice==null||session!=null||busy)return;
         var next=Codec.Read<Preferences>(Codec.Write(p));
         next.Selected=choice.Index;
@@ -136,11 +141,12 @@ public partial class PanelUI {
         Set("PingAll",active?(stopping?"Остановка…":"Остановить"):"Проверить пинг всех",
             active?(stopping?"Stopping…":"Stop"):"Ping all servers");
         B("PingAll").IsEnabled=!stopping;
+        B("PickBest").IsEnabled=!active;
         B("SortPing").IsEnabled=!active&&latencies.Values.Any(ms=>ms>=0);
         L("PingProgress").Text=latencies.Count==0&&!active?T("Серверов · ","Servers · ")+servers.Count:
             T("Проверено ","Checked ")+latencies.Count+" / "+servers.Count+T("   ·   Ответили ","   ·   Replies ")+latencies.Values.Count(ms=>ms>=0);
     }
-    async void PingAll(){
+    async void PingAll(bool autoPick){
         if(serverRows==null||session!=null||busy)return;
         if(pingBatch!=null){pingBatch.Cancel();PingStatus();return;}
         using(var batch=new CancellationTokenSource()){
@@ -158,6 +164,14 @@ public partial class PanelUI {
                     PingStatus();
                 }
             }
+            if(!autoPick||batch.IsCancellationRequested||serverRows==null||exiting)return;
+            var best=serverRows.Where(r=>latencies[r.Index]>=0)
+                .OrderBy(r=>latencies[r.Index]).ThenByDescending(r=>r.Index==p.Selected).FirstOrDefault();
+            if(best==null){
+                Set("PingProgress","Ни один сервер не ответил","No servers replied");
+                return;
+            }
+            SaveServer(best);
         }
     }
     async Task PingWorker(Queue<ServerRow[]> queue,CancellationToken cancel){

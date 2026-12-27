@@ -300,7 +300,7 @@ public final class MainActivity extends Activity {
         ui.line(preferences);
         fragmentRow=setting(tr("Фрагментация TLS","TLS fragmentation"),this::chooseFragment);
         bootRow=ui.add(ui.panel(board),ui.new Setting(tr("Автозапуск VPN","VPN startup"),this::chooseStartup),0);
-        central(board,"J0Vpn  ·  0.3.3",12,0xff999999,false,17);
+        central(board,"J0Vpn  ·  0.3.4",12,0xff999999,false,17);
         ui.install(scroll);update();
     }
     private static void set(TextView target,String value){
@@ -595,7 +595,7 @@ public final class MainActivity extends Activity {
         final ListView list;
         final int policy;
         final EditText search;
-        Button testAll,sort;
+        Button testAll,sort,pickBest;
         boolean sorted;
         int completed;
         List<java.util.concurrent.Future<?>> jobs;
@@ -640,7 +640,11 @@ public final class MainActivity extends Activity {
                     "Direct tests reveal your IP to the servers. Hysteria 2 uses ICMP, others use TCP."),12,GRAY,false);
                 hint.setPadding(0,ui.dp(6),0,0);
                 sheet.outer.addView(hint,4,new LinearLayout.LayoutParams(MATCH,WRAP));
-                testAll=ui.button("",true,this::pingAll);
+                pickBest=ui.button(tr("Выбрать лучший","Pick fastest"),true,()->pingAll(true));
+                LinearLayout.LayoutParams bestLayout=new LinearLayout.LayoutParams(MATCH,WRAP);
+                bestLayout.topMargin=ui.dp(10);
+                sheet.outer.addView(pickBest,5,bestLayout);
+                testAll=ui.button("",false,()->pingAll(false));
                 ui.flex(sheet.footer,testAll,8);
             }
             if(policy!=0)sheet.action(save(),true,()->{
@@ -671,7 +675,7 @@ public final class MainActivity extends Activity {
             for(java.util.concurrent.Future<?> job:jobs)job.cancel(true);
             jobs=null;
         }
-        void pingAll(){
+        void pingAll(boolean autoPick){
             if(jobs!=null){stopTests();count();notifyDataSetChanged();return;}
             if(!editable())return;
             List<java.util.concurrent.Future<?>> batch=new ArrayList<>();
@@ -690,7 +694,15 @@ public final class MainActivity extends Activity {
                         if(!editable()){stopTests();sheet.close();return;}
                         latencies.put(target(profile),ms);
                         completed+=group.size();
-                        if(completed==all.size())jobs=null;
+                        if(completed==all.size()){
+                            jobs=null;
+                            if(autoPick){
+                                Item best=all.get(config.selected);
+                                for(Item row:all)if(order(row)<order(best))best=row;
+                                if(order(best)!=Integer.MAX_VALUE){pick(best);return;}
+                                popup(tr("Ни один сервер не ответил. Выбор сохранён.","No servers replied. Your selection is unchanged."));
+                            }
+                        }
                         count();notifyDataSetChanged();
                     });
                 }));
@@ -713,6 +725,7 @@ public final class MainActivity extends Activity {
                 summary.setText(tr("Выбрано: ","Selected: ")+selectedApps.size()+" / 100");return;
             }
             summary.setText(jobs==null?tr("Серверов · ","Servers · ")+choices.size():tr("Проверено ","Checked ")+completed+" / "+all.size());
+            ui.enable(pickBest,jobs==null);
             testAll.setText(jobs==null?tr("Пинг всех","Ping all"):tr("Остановить","Stop"));
             sort.setText(sorted?tr("По порядку","Original order"):tr("По пингу ↑","By ping ↑"));
             sort.setVisibility(jobs==null&&!latencies.isEmpty()?View.VISIBLE:View.GONE);

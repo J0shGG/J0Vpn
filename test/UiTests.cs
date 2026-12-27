@@ -86,6 +86,28 @@ static class UiTests {
         Pump(()=>Part<Button>("PingAll").IsEnabled);
         Check(!Part<TextBlock>("PingProgress").Text.Contains("2 / 2"),"Stale results after stop");
         Click("CancelServer");
+        ui.measureLatency=(profile,family,lookup,cancel)=>20;
+        Click("Servers");Click("PickBest");
+        Pump(()=>Part<Grid>("ServerOverlay").Visibility==Visibility.Collapsed);
+        Check(Store.Load<Preferences>("settings").Selected==1,"Tie must prefer the saved server");
+        ui.measureLatency=(profile,family,lookup,cancel)=>-1;
+        Click("Servers");Click("PickBest");Pump(()=>Part<Button>("PickBest").IsEnabled);
+        Check(Part<Grid>("ServerOverlay").Visibility==Visibility.Visible &&
+            Store.Load<Preferences>("settings").Selected==1 &&
+            Part<TextBlock>("PingProgress").Text.Contains("не ответил"),"No reply must not change selection");
+        ui.measureLatency=(profile,family,lookup,cancel)=>{cancel.WaitHandle.WaitOne(3000);return profile.Name=="Second"?22:7;};
+        Click("PickBest");Click("PingAll");Pump(()=>Part<Button>("PickBest").IsEnabled);
+        Check(Store.Load<Preferences>("settings").Selected==1,"Cancelled auto-pick changed selection");
+        calls=0;
+        ui.measureLatency=(profile,family,lookup,cancel)=>{Interlocked.Increment(ref calls);return profile.Name=="Second"?51:7;};
+        Part<TextBox>("ServerSearch").Text="Second";
+        Click("PickBest");Pump(()=>Part<Grid>("ServerOverlay").Visibility==Visibility.Collapsed);
+        Check(calls==2 && Store.Load<Preferences>("settings").Selected==0 &&
+            Part<Button>("Servers").Tag.ToString()=="7 мс","Auto-pick must measure all servers including hidden ones");
+        ui.measureLatency=(profile,family,lookup,cancel)=>profile.Name=="Second"?30:-1;
+        Click("Servers");Click("PickBest");Pump(()=>Part<Grid>("ServerOverlay").Visibility==Visibility.Collapsed);
+        Check(Store.Load<Preferences>("settings").Selected==1,"An unanswered server won the test");
+        Console.WriteLine("PASS  Auto-pick by fresh latency, ties, hidden servers, no replies and cancellation");
         ui.measureLatency=ServerLatency.Measure;
         Check(ServerLatency.Measure(new Server("trojan://synthetic@127.0.0.1:443?security=tls"),0,0,CancellationToken.None)<0,"Loopback target accepted");
         var local=new TcpListener(IPAddress.Loopback,0);local.Start();

@@ -16,7 +16,7 @@ $identity=[IO.Path]::GetFullPath($SigningDir)
 if($identity.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase) -or $identity -eq $root -or $identity.StartsWith('\\')){
     throw 'Keep the private signing key in a separate local folder outside the project.'
 }
-if(!$Destination){$Destination=Join-Path $root "bin\J0Vpn-0.3.3-$Abi.apk"}
+if(!$Destination){$Destination=Join-Path $root "bin\J0Vpn-0.3.4-$Abi.apk"}
 $apk=[IO.Path]::GetFullPath($Destination)
 if(!($apk.EndsWith('.apk',[StringComparison]::OrdinalIgnoreCase))){throw 'Use an .apk filename'}
 $work=Join-Path $env:TEMP ('J0Vpn-android-'+[guid]::NewGuid().ToString('N'))

@@ -126,7 +126,7 @@ static class Subscription {
         req.Timeout=12000;req.ReadWriteTimeout=12000;req.AllowAutoRedirect=false;
         req.MaximumResponseHeadersLength=32;req.KeepAlive=false;
         req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
-        req.UserAgent="J0Vpn/0.3.3 (Windows x64)";
+        req.UserAgent="J0Vpn/0.3.4 (Windows x64)";
         try{
             using(var timeout=new Timer(_=>req.Abort(),null,18000,Timeout.Infinite))
             using(var res=(HttpWebResponse)req.GetResponse()){
